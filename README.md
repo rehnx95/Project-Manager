@@ -33,6 +33,8 @@ Depot is a project and task management app with a React client, an Express API, 
    JWT_SECRET=your_long_random_secret
    ```
 
+   For local PostgreSQL, leave `POSTGRES_URL` and `DATABASE_URL` unset; either URL takes precedence over the individual `DB_*` settings. To use Supabase from your local backend instead, set `POSTGRES_URL` to its connection string.
+
    Optional settings:
 
    ```env
@@ -156,6 +158,12 @@ The SQL runner can execute arbitrary SQL, so the backend accepts it only from lo
 
 `vercel.json` configures two services in one Vercel project: the Express API (`app`) and the React/Vite website (`client`). Existing API paths (`/users`, `/projects`, `/tasks`, `/dashboard`, and `/database`) route to the API; other paths route to the website. HTML navigation for overlapping project, task, and dashboard paths is served by the client, while API requests continue to reach Express.
 
-Set `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME`, and `JWT_SECRET` in Vercel's project environment settings. Add `DB_SSL_CA` or `DB_SSL_REJECT_UNAUTHORIZED` only if required by the database provider. Do not commit credentials.
+For Supabase on Vercel:
+
+1. Create a Supabase project. For a fresh database, run `mydb_p1qi.sql` in the Supabase SQL Editor. If you need existing Render data, migrate the data as well as the schema.
+2. In Supabase's **Connect** dialog, copy the **Transaction pooler** connection string for serverless deployments. Add `workaround=supabase-pooler.vercel` as a query parameter (`?workaround=...`, or `&workaround=...` if the URL already has query parameters).
+3. Set that full URL as `POSTGRES_URL` in the Vercel project's environment settings, along with `JWT_SECRET`. Do not put the URL in `DB_HOST` or commit it; it contains the database password.
+
+The backend accepts `POSTGRES_URL` (or `DATABASE_URL`) and configures TLS. Its connection pool is limited to one connection per Vercel instance. Existing `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, and `DB_NAME` settings remain supported for local development and other PostgreSQL hosts. Supabase Auth and frontend database keys are not used; the existing Express authentication remains in place.
 
 The API console in `api-console/` remains a local development tool and is not deployed as a Vercel service. Raw SQL endpoints are disabled in production and on Vercel.
