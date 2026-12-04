@@ -3,17 +3,17 @@ const router = express.Router();
 const asyncHandler = require("../utils/asyncHandler");
 
 const databaseControllers = require("../controllers/databaseControllers");
-const authenticateOwner = require("../middleware/authenticateOwner");
+const localSqlConsoleOnly = require("../middleware/localSqlConsoleOnly");
 
 router.post(
   "/database",
-  authenticateOwner,
+  localSqlConsoleOnly,
   asyncHandler(databaseControllers.showDatabase),
 );
 
 router.get(
   "/database/queries",
-  authenticateOwner,
+  localSqlConsoleOnly,
   asyncHandler(databaseControllers.listDemoQueries),
 );
 

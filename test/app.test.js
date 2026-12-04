@@ -2,24 +2,43 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const app = require("../app");
 
-test("API app returns standard errors and serves owner access without frontend pages", async (t) => {
-  const previousSecret = process.env.SECRET_KEY;
-  process.env.SECRET_KEY = "test-owner-secret";
+test("API root links to the client while preserving API-only static hosting", async (t) => {
+  const previousClientUrl = process.env.CLIENT_URL;
+  process.env.CLIENT_URL = "http://client.example.test";
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   t.after(async () => {
     await new Promise((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );
-    if (previousSecret === undefined) {
-      delete process.env.SECRET_KEY;
+    if (previousClientUrl === undefined) {
+      delete process.env.CLIENT_URL;
     } else {
-      process.env.SECRET_KEY = previousSecret;
+      process.env.CLIENT_URL = previousClientUrl;
     }
   });
 
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
+  const browserRoot = await fetch(baseUrl, {
+    headers: { Accept: "text/html" },
+    redirect: "manual",
+  });
+  assert.equal(browserRoot.status, 302);
+  assert.equal(browserRoot.headers.get("location"), "http://client.example.test");
+
+  const apiRoot = await fetch(baseUrl, {
+    headers: { Accept: "application/json" },
+  });
+  assert.equal(apiRoot.status, 200);
+  assert.deepEqual(await apiRoot.json(), {
+    success: true,
+    data: {
+      service: "Project Manager API",
+      client_url: "http://client.example.test",
+    },
+  });
+
   const response = await fetch(`${baseUrl}/not-a-route`, {
     headers: { Accept: "application/json" },
   });
@@ -35,11 +54,13 @@ test("API app returns standard errors and serves owner access without frontend p
   assert.equal(frontendPage.status, 404);
   assert.match(frontendPage.headers.get("content-type") || "", /application\/json/);
 
-  const ownerAccess = await fetch(`${baseUrl}/testing/access`, {
+  const removedOwnerAccess = await fetch(`${baseUrl}/testing/access`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key: "test-owner-secret" }),
   });
-  assert.equal(ownerAccess.status, 204);
-  assert.match(ownerAccess.headers.get("set-cookie") || "", /testing_access=.*HttpOnly/);
+  assert.equal(removedOwnerAccess.status, 404);
+  assert.deepEqual(await removedOwnerAccess.json(), {
+    success: false,
+    error: { code: "NOT_FOUND", message: "Route not found" },
+  });
 });

@@ -1,103 +1,111 @@
 import { useState } from "react";
 import { notesApi } from "../api/client.js";
 import { useFetch } from "../hooks/useFetch.js";
-import { useToast } from "../components/ToastProvider.jsx";
-import Button from "../components/Button.jsx";
-import ConfirmDialog from "../components/ConfirmDialog.jsx";
-import FormField from "../components/FormField.jsx";
-import LoadState from "../components/LoadState.jsx";
+import { Button, Dialog, Field, LoadingState, Notice, PageTitle, Panel, formatDate } from "../components/Primitives.jsx";
+
+const blankNote = { title: "", body: "" };
 
 export default function Notes() {
-  const notify = useToast();
   const notes = useFetch(notesApi.list);
-  const [form, setForm] = useState({ title: "", body: "" });
-  const [draft, setDraft] = useState(null);
-  const [editing, setEditing] = useState(null);
-  const [error, setError] = useState("");
-  const [fieldErrors, setFieldErrors] = useState({});
+  const [dialog, setDialog] = useState(false);
+  const [noteId, setNoteId] = useState(null);
+  const [form, setForm] = useState(blankNote);
   const [busy, setBusy] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(false);
-  const list = Array.isArray(notes.data) ? notes.data : [];
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const noteList = Array.isArray(notes.data) ? notes.data : [];
 
-  async function createNote(event) {
+  function startCreate() {
+    setNoteId(null);
+    setForm(blankNote);
+    setError("");
+    setDialog(true);
+  }
+
+  async function startEdit(note) {
+    setBusy(true);
+    setError("");
+    try {
+      const fullNote = await notesApi.get(note.id);
+      setNoteId(note.id);
+      setForm({ title: fullNote.title || "", body: fullNote.body || "" });
+      setDialog(true);
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveNote(event) {
     event.preventDefault();
     setError("");
-    const validation = {};
-    if (!form.title.trim()) validation.title = "Title is required.";
-    if (!form.body.trim()) validation.body = "Body is required.";
-    setFieldErrors(validation);
-    if (Object.keys(validation).length) return;
     setBusy(true);
     try {
-      await notesApi.create({ title: form.title.trim(), body: form.body.trim() });
-      setForm({ title: "", body: "" });
+      if (noteId) await notesApi.update(noteId, form);
+      else await notesApi.create(form);
+      setDialog(false);
       notes.refetch();
-      notify("Note saved.");
+      setMessage(noteId ? "Note updated." : "Note created.");
     } catch (reason) {
       setError(reason.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  function beginEdit(note) {
-    setEditing(note.id);
-    setDraft({ title: note.title, body: note.body });
-    setError("");
-    setFieldErrors({});
-  }
-  async function saveEdit(noteId) {
-    const validation = {};
-    if (!draft.title.trim()) validation.title = "Title is required.";
-    if (!draft.body.trim()) validation.body = "Body is required.";
-    setFieldErrors(validation);
-    if (Object.keys(validation).length) return;
-    setBusy(true); setError("");
-    try {
-      await notesApi.update(noteId, { title: draft.title.trim(), body: draft.body.trim() });
-      setEditing(null); setDraft(null); notes.refetch(); notify("Note updated.");
-    } catch (reason) {
-      setError(reason.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function deleteNote(noteId) {
-    try {
-      await notesApi.delete(noteId);
-      notes.refetch();
-      notify("Note deleted.");
-    } catch (reason) {
-      notify(reason.message, "error");
-    }
-  }
-  async function clearNotes() {
-    setBusy(true);
-    try {
-      await notesApi.clear();
-      setConfirmClear(false);
-      notes.refetch();
-      notify("All notes cleared.");
-    } catch (reason) {
-      notify(reason.message, "error");
     } finally {
       setBusy(false);
     }
   }
 
-  return <section>
-    <div className="page-heading"><div><h2>Notes</h2><p>Private, only visible to you.</p></div><Button variant="danger" onClick={() => setConfirmClear(true)} disabled={!list.length}>Clear all</Button></div>
-    <form className="card card-pad note-compose form-grid" onSubmit={createNote} noValidate>
-      <FormField id="note-title" label="Title" placeholder="Title" value={form.title} error={fieldErrors.title} onChange={(event) => { setForm({ ...form, title: event.target.value }); setFieldErrors({ ...fieldErrors, title: "" }); }} required />
-      <FormField id="note-body" label="Note" error={fieldErrors.body}><textarea id="note-body" placeholder="Take a note…" value={form.body} onChange={(event) => { setForm({ ...form, body: event.target.value }); setFieldErrors({ ...fieldErrors, body: "" }); }} required /></FormField>
-      {error && !editing && <div className="inline-error" role="alert">{error}</div>}
-      <div className="form-row"><Button type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save note"}</Button></div>
-    </form>
-    <LoadState loading={notes.loading} error={notes.error} empty={!list.length} emptyTitle="No notes yet" onRetry={notes.refetch}>
-      <div className="notes-grid">{list.map((note) => <article className="note-card" key={note.id}>
-        {editing === note.id ? <div className="form-grid"><FormField id={`edit-note-title-${note.id}`} label="Title" value={draft.title} error={fieldErrors.title} onChange={(event) => { setDraft({ ...draft, title: event.target.value }); setFieldErrors({ ...fieldErrors, title: "" }); }} /><FormField id={`edit-note-body-${note.id}`} label="Note" error={fieldErrors.body}><textarea id={`edit-note-body-${note.id}`} value={draft.body} onChange={(event) => { setDraft({ ...draft, body: event.target.value }); setFieldErrors({ ...fieldErrors, body: "" }); }} /></FormField>{error && <div className="inline-error" role="alert">{error}</div>}<div className="form-row"><Button size="small" onClick={() => { setEditing(null); setError(""); setFieldErrors({}); }}>Cancel</Button><Button size="small" variant="primary" disabled={busy} onClick={() => saveEdit(note.id)}>Save</Button></div></div>
-          : <><div className="note-title-row"><h3>{note.title}</h3><div><Button variant="ghost" size="small" onClick={() => beginEdit(note)}>Edit</Button><Button variant="ghost" size="small" onClick={() => deleteNote(note.id)}>Delete</Button></div></div><p>{note.body}</p></>}
-      </article>)}</div>
-    </LoadState>
-    <ConfirmDialog open={confirmClear} title="Clear all notes?" busy={busy} onCancel={() => setConfirmClear(false)} onConfirm={clearNotes}>This will permanently delete every note in your account.</ConfirmDialog>
-  </section>;
+  async function deleteNote(note) {
+    if (!window.confirm(`Delete “${note.title}”?`)) return;
+    try {
+      await notesApi.delete(note.id);
+      notes.refetch();
+      setMessage("Note deleted.");
+    } catch (reason) {
+      setError(reason.message);
+    }
+  }
+
+  async function clearNotes() {
+    if (!window.confirm("Delete all your private notes? This cannot be undone.")) return;
+    try {
+      await notesApi.clear();
+      notes.refetch();
+      setMessage("All notes cleared.");
+    } catch (reason) {
+      setError(reason.message);
+    }
+  }
+
+  return (
+    <section>
+      <PageTitle
+        eyebrow="Private"
+        title="Notes"
+        description="A private place for thoughts and reminders."
+        actions={<><Button onClick={clearNotes} disabled={!noteList.length}>Clear all</Button><Button tone="primary" onClick={startCreate}>New note +</Button></>}
+      />
+      {message && <Notice tone="success" onDismiss={() => setMessage("")}>{message}</Notice>}
+      {error && !dialog && <Notice onDismiss={() => setError("")}>{error}</Notice>}
+      <LoadingState loading={notes.loading} error={notes.error} empty={!noteList.length} emptyText="No notes yet." onRetry={notes.refetch}>
+        <div className="notes-grid">
+          {noteList.map((note) => (
+            <Panel className="note-card" key={note.id}>
+              <div className="row-between"><span className="eyebrow">Note</span><span className="muted small">{formatDate(note.updated_at || note.created_at)}</span></div>
+              <h2>{note.title}</h2>
+              <p>{note.body}</p>
+              <div className="note-actions"><Button size="small" onClick={() => startEdit(note)} disabled={busy}>Edit</Button><Button size="small" tone="danger" onClick={() => deleteNote(note)}>Delete</Button></div>
+            </Panel>
+          ))}
+        </div>
+      </LoadingState>
+      <Dialog open={dialog} title={noteId ? "Edit note" : "New note"} onClose={() => setDialog(false)}>
+        <form className="form-stack" onSubmit={saveNote}>
+          <Field label="Title" id="note-title"><input id="note-title" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required autoFocus /></Field>
+          <Field label="Note" id="note-body"><textarea id="note-body" rows="8" value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} required /></Field>
+          <Notice>{error}</Notice>
+          <div className="dialog-actions"><Button type="button" onClick={() => setDialog(false)}>Cancel</Button><Button type="submit" tone="primary" disabled={busy}>{busy ? "Saving…" : "Save note"}</Button></div>
+        </form>
+      </Dialog>
+    </section>
+  );
 }

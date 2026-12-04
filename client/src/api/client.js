@@ -110,6 +110,7 @@ export const usersApi = {
 };
 export const projectsApi = {
   list: () => request("/projects"),
+  created: () => request("/projects/created"),
   get: (projectId) => request(`/projects/${id(projectId)}`),
   create: (body) => request("/projects", json("POST", body)),
   update: (projectId, body) => request(`/projects/${id(projectId)}`, json("PATCH", body)),
@@ -151,6 +152,7 @@ export const commentsApi = {
 };
 export const notesApi = {
   list: () => request("/users/notes"),
+  get: (noteId) => request(`/users/notes/${id(noteId)}`),
   create: (body) => request("/users/notes", json("POST", body)),
   update: (noteId, body) => request(`/users/notes/${id(noteId)}`, json("PATCH", body)),
   delete: (noteId) => request(`/users/notes/${id(noteId)}`, { method: "DELETE" }),

@@ -6,10 +6,25 @@ const {
 } = require("../utils/controllerValidation");
 
 const uuid_schema = z.uuid();
+const username_schema = z.string()
+  .trim()
+  .min(3, "Username must be at least 3 characters")
+  .max(30, "Username must be at most 30 characters")
+  .regex(/^[a-zA-Z0-9_-]+$/, "Username can contain only letters, numbers, underscores, and hyphens");
 const signup_schema = z.object({
   email: z.email("Please enter a valid email address").toLowerCase(),
   password: z.string().min(6, "Password must be at least 6 characters"),
-});
+  name: z.string().trim().min(1, "Name is required").optional(),
+  bio: z.string().trim().min(1, "Bio is required").optional(),
+  username: username_schema.optional(),
+}).refine(
+  ({ name, bio, username }) =>
+    (!name && !bio && !username) || (Boolean(name) && Boolean(bio) && Boolean(username)),
+  {
+    path: ["username"],
+    message: "Name, username, and bio must be provided together",
+  },
+);
 
 const login_schema = z.object({
   email: z.email("Please enter a valid email address").toLowerCase(),
@@ -19,12 +34,6 @@ const login_schema = z.object({
 const update_user_schema = z.object({
   email: z.email("Please enter a valid email address").toLowerCase(),
 });
-
-const username_schema = z.string()
-  .trim()
-  .min(3, "Username must be at least 3 characters")
-  .max(30, "Username must be at most 30 characters")
-  .regex(/^[a-zA-Z0-9_-]+$/, "Username can contain only letters, numbers, underscores, and hyphens");
 
 const profile_schema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -73,8 +82,9 @@ async function signup(req, res) {
   );
   const result = signup_schema.safeParse(req.body);
   if (!result.success) return sendValidationError(res, result);
-  const { email, password } = result.data;
-  const outcome = await UserService.signup(email, password);
+  const { email, password, name, bio, username } = result.data;
+  const profile = name ? { name, bio, username } : undefined;
+  const outcome = await UserService.signup(email, password, profile);
   if (outcome.success === false) {
     return handleServiceError(res, outcome.error);
   }

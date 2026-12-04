@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------
 // Endpoint catalog for the API routes mounted by app.js.
-// Requests use this client origin; Vite proxies them during development.
+// The standalone Vite console proxies these requests to the local API server.
 // ---------------------------------------------------------------------
 const ENDPOINTS = [
   {
@@ -16,7 +16,13 @@ const ENDPOINTS = [
     method: "POST",
     path: "/users/signup",
     auth: false,
-    body: { email: "test@example.com", password: "secret123" },
+    body: {
+      email: "test@example.com",
+      password: "secret123",
+      name: "Test User",
+      bio: "API console test account",
+      username: "test_user",
+    },
   },
   {
     group: "Users",
@@ -466,30 +472,12 @@ const ENDPOINTS = [
   },
 
   {
-    group: "Testing",
-    name: "Exchange owner key for access cookie",
-    method: "POST",
-    path: "/testing/access",
-    auth: false,
-    authDescription:
-      "Requires the owner key in the JSON body and sets a short-lived access cookie.",
-    body: { key: "" },
-  },
-  {
-    group: "Database (owner only)",
-    name: "List saved SQL queries",
-    method: "GET",
-    path: "/database/queries",
-    auth: false,
-    ownerOnly: true,
-  },
-  {
-    group: "Database (owner only)",
+    group: "Local SQL",
     name: "Run SQL query",
     method: "POST",
     path: "/database",
     auth: false,
-    ownerOnly: true,
+    authDescription: "Available only from localhost; disabled in production.",
     rawSqlBody: true,
   },
 ];
@@ -642,7 +630,7 @@ function renderRequestPanel(ep) {
       <span class="method-tag m-${ep.method}">${ep.method}</span>
       <span class="req-path">${escapeHtml(ep.path)}</span>
     </div>
-    <p class="req-desc">${escapeHtml(ep.authDescription || (ep.auth ? "Requires Authorization: Bearer <token>." : ep.ownerOnly ? "Requires the owner-access cookie; no bearer token is needed." : "No auth required."))}</p>
+    <p class="req-desc">${escapeHtml(ep.authDescription || (ep.auth ? "Requires Authorization: Bearer <token>." : "No auth required."))}</p>
   `;
 
   if (ep.notWired) {
@@ -765,7 +753,7 @@ function renderRequestPanel(ep) {
       errEl.textContent = "";
       if (window.location.protocol === "file:") {
         errEl.textContent =
-          "Open /testing.html from the client app's HTTP(S) origin; local file pages cannot send same-origin API requests.";
+          "Run `npm run console` and open http://127.0.0.1:5174; local file pages cannot send same-origin API requests.";
         return;
       }
       loadBtn.disabled = true;
@@ -896,8 +884,8 @@ async function sendRequest(ep) {
     renderResponse({
       error: true,
       status: null,
-      statusText: "Open the console through the app",
-      body: "This console is opened as a local file. Open /testing.html from the client app so requests and the owner-access cookie use the correct origin.",
+      statusText: "Open the console server",
+      body: "This console was opened as a local file. Run `npm run console` and open http://127.0.0.1:5174 so requests use the local API proxy.",
       ms: 0,
       method: ep.method,
       path: ep.path,
@@ -1070,7 +1058,7 @@ function cssEscape(str) {
 }
 
 function responseErrorMessage(data, fallback) {
-  const message = data?.error?.message;
+  const message = typeof data?.error === "string" ? data.error : data?.error?.message;
   return typeof message === "string" && message ? message : fallback;
 }
 
@@ -1286,6 +1274,7 @@ tokenInput.addEventListener("input", () => {
   updateTokenStatus();
   persistToken();
 });
+
 document.getElementById("clearTokenBtn").addEventListener("click", () => {
   tokenInput.value = "";
   updateTokenStatus();

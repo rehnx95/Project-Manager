@@ -1,21 +1,21 @@
 :root {
-  --bg: #0d1117;
-  --panel: #11161d;
-  --panel-2: #161c25;
-  --panel-3: #1c232e;
-  --border: #232b36;
-  --border-soft: #1a212b;
-  --text: #e6edf3;
-  --text-dim: #8b949e;
-  --text-faint: #5b6572;
-  --accent: #4fd1c5;
-  --accent-dim: #2c7a72;
-  --get: #4fd1c5;
-  --post: #5fa8f5;
-  --patch: #e3b341;
-  --delete: #f47174;
-  --ok: #4fd1c5;
-  --err: #f47174;
+  --bg: #050505;
+  --panel: #0b0b0b;
+  --panel-2: #111111;
+  --panel-3: #191919;
+  --border: #2a2a2a;
+  --border-soft: #202020;
+  --text: #f5f5f5;
+  --text-dim: #a4a4a4;
+  --text-faint: #777777;
+  --accent: #f1f1f1;
+  --accent-dim: #a0a0a0;
+  --get: #65cf98;
+  --post: #83b7ff;
+  --patch: #e8bd68;
+  --delete: #f07878;
+  --ok: #65cf98;
+  --err: #f07878;
   --mono:
     "SF Mono", "JetBrains Mono", ui-monospace, "Cascadia Code", Menlo, Consolas,
     monospace;
@@ -306,19 +306,19 @@ button {
 }
 .m-GET {
   color: var(--get);
-  background: rgba(79, 209, 197, 0.12);
+  background: rgba(101, 207, 152, 0.12);
 }
 .m-POST {
   color: var(--post);
-  background: rgba(95, 168, 245, 0.12);
+  background: rgba(131, 183, 255, 0.12);
 }
 .m-PATCH {
   color: var(--patch);
-  background: rgba(227, 179, 65, 0.12);
+  background: rgba(232, 189, 104, 0.12);
 }
 .m-DELETE {
   color: var(--delete);
-  background: rgba(244, 113, 116, 0.12);
+  background: rgba(240, 120, 120, 0.12);
 }
 .endpoint-name {
   font-size: 12.5px;
@@ -389,8 +389,8 @@ button {
   color: var(--text-dim);
 }
 .warn-banner {
-  background: rgba(227, 179, 65, 0.1);
-  border: 1px solid rgba(227, 179, 65, 0.35);
+  background: rgba(232, 189, 104, 0.08);
+  border: 1px solid rgba(232, 189, 104, 0.24);
   color: var(--patch);
   font-size: 12px;
   line-height: 1.5;
@@ -462,7 +462,7 @@ textarea:focus {
 }
 .param-row input.invalid-field {
   border-color: var(--err);
-  box-shadow: 0 0 0 1px rgba(244, 113, 116, 0.18);
+  box-shadow: 0 0 0 1px rgba(240, 120, 120, 0.2);
 }
 textarea.body-editor {
   width: 100%;
@@ -498,7 +498,7 @@ textarea.body-editor {
 }
 .send-btn {
   background: var(--accent);
-  color: #04201d;
+  color: var(--bg);
   border: none;
   padding: 10px 22px;
   border-radius: 6px;
@@ -584,16 +584,16 @@ textarea.body-editor {
 }
 .status-2xx {
   color: var(--ok);
-  background: rgba(79, 209, 197, 0.12);
+  background: rgba(101, 207, 152, 0.12);
 }
 .status-4xx {
   color: var(--patch);
-  background: rgba(227, 179, 65, 0.12);
+  background: rgba(232, 189, 104, 0.12);
 }
 .status-5xx,
 .status-err {
   color: var(--err);
-  background: rgba(244, 113, 116, 0.12);
+  background: rgba(240, 120, 120, 0.12);
 }
 .status-pending {
   color: var(--text-faint);
@@ -645,16 +645,16 @@ pre.resp-body {
   font-style: italic;
 }
 .json-key {
-  color: #7ee787;
+  color: #9bc4ff;
 }
 .json-str {
-  color: #a5d6ff;
+  color: #b6d6c3;
 }
 .json-num {
-  color: #e3b341;
+  color: #e8bd68;
 }
 .json-bool {
-  color: #f47174;
+  color: #65cf98;
 }
 .json-null {
   color: var(--text-faint);
@@ -816,6 +816,7 @@ pre.resp-body {
 
 @media (max-width: 680px) {
   .topbar {
+    flex-wrap: wrap;
     padding: calc(8px + var(--safe-top)) 10px 8px;
     gap: 8px;
   }
@@ -825,8 +826,20 @@ pre.resp-body {
   .topbar .origin-note {
     display: none;
   }
+  .topbar-fields {
+    order: 2;
+    flex: 1 1 100%;
+    gap: 7px;
+  }
   .token-field {
-    flex: 1 1 auto;
+    flex: 1 1 50%;
+    min-width: 0;
+  }
+  .topbar-actions {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
   }
   .pill-btn span.pill-label {
     display: none;

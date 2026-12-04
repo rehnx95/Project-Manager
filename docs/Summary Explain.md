@@ -12,15 +12,9 @@ Everything below is the detail behind that sentence.
 
 ## Part 1 — What Happens When the Server Starts
 
-`npm start` runs `node server.js`. Startup proceeds in this order:
+`npm start` runs `node app.js`. `app.js` loads `.env`, configures Express and the API routes, and starts listening on `PORT` (default `9000`) when run directly. When tests require `app.js`, it exports the configured Express app without starting a listener.
 
-1. `server.js` requires `app.js`. `app.js` loads `.env` before constructing routes and middleware.
-2. `app.js` creates the Express app, configures proxy trust, then registers the API response and JSON parsing middleware.
-3. API routers are collected by `route/index.js`. Express does not register frontend or static-file routes.
-4. The 404 and error handlers are registered last.
-5. `server.js` reads `PORT` (default `9000`) and calls `app.listen()`. Requiring `app.js` by itself only creates and exports the configured app; it does not start a listener.
-
-This keeps HTTP startup separate from app configuration and leaves frontend hosting to the client deployment.
+For local website development, start the API with `npm start`, then start the React/Vite client with `npm run client:dev` in another terminal. For standalone testing, `npm run console` starts or reuses the API and opens the console on port `5174` from a single command.
 
 ---
 
@@ -103,7 +97,7 @@ Say it like this: *"There are really two different kinds of failure in this app,
 
 If you only get 30 seconds, this is the compressed version:
 
-> "Express app, Postgres backend, layered as controller-service-repository. A request comes in, hits auth middleware that verifies the JWT and re-checks the user still exists in the DB, then the controller validates the request shape with Zod, the service enforces business rules like project membership, and the repository is the only layer that runs SQL. Errors are either expected — returned as values and mapped to status codes — or unexpected, caught by an async wrapper and routed to a generic error handler. The frontend is plain JS served from the same Express app, so there's no CORS to configure in practice, and it just calls this API with `fetch`, storing the JWT in localStorage and attaching it as a bearer token on every request."
+> "Express app, Postgres backend, layered as controller-service-repository. A request comes in, hits auth middleware that verifies the JWT and re-checks the user still exists in the DB, then the controller validates the request shape with Zod, the service enforces business rules like project membership, and the repository is the only layer that runs SQL. Errors are either expected — returned as values and mapped to status codes — or unexpected, caught by an async wrapper and routed to a generic error handler. The React/Vite client runs separately and proxies API requests to Express during local development."
 
 ---
 

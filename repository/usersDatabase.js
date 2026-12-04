@@ -16,6 +16,21 @@ async function createUsers(new_user) {
   return result.rows[0];
 }
 
+async function createUsersWithProfile(new_user, profile) {
+  return withTransaction(async (client) => {
+    const user_id = crypto.randomUUID();
+    const result = await client.query(
+      "INSERT INTO users (id,email,password) VALUES ($1,$2,$3) RETURNING id,role,email",
+      [user_id, new_user.email, new_user.password],
+    );
+    await client.query(
+      "INSERT INTO profiles (user_id,name,bio,username) VALUES ($1,$2,$3,$4)",
+      [user_id, profile.name, profile.bio, profile.username],
+    );
+    return result.rows[0];
+  });
+}
+
 async function createProfile(new_profile) {
   console.log(
     new Date().toLocaleTimeString("en-GB"),
@@ -195,6 +210,7 @@ async function getProfileByUserId(user_id) {
 
 module.exports = {
   createUsers,
+  createUsersWithProfile,
   findByEmail,
   getUserById,
   getUserByUsername,

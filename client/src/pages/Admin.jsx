@@ -1,77 +1,94 @@
 import { useState } from "react";
 import { usersApi } from "../api/client.js";
 import { useFetch } from "../hooks/useFetch.js";
-import { useToast } from "../components/ToastProvider.jsx";
-import Avatar from "../components/Avatar.jsx";
-import Button from "../components/Button.jsx";
-import FormField from "../components/FormField.jsx";
-import LoadState from "../components/LoadState.jsx";
-import Pill from "../components/Pill.jsx";
-import { validEmail, validUuid } from "../utils/validation.js";
+import { Button, Field, LoadingState, Notice, PageTitle, Panel } from "../components/Primitives.jsx";
 
 export default function Admin() {
-  const notify = useToast();
   const users = useFetch(usersApi.list);
   const [lookupId, setLookupId] = useState("");
   const [lookup, setLookup] = useState(null);
-  const [lookupError, setLookupError] = useState("");
-  const [lookupBusy, setLookupBusy] = useState(false);
-  const [editId, setEditId] = useState(null);
-  const [editEmail, setEditEmail] = useState("");
-  const [lookupIdError, setLookupIdError] = useState("");
-  const [editEmailError, setEditEmailError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const list = Array.isArray(users.data) ? users.data : [];
+  const [emailEdits, setEmailEdits] = useState({});
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busyId, setBusyId] = useState("");
+  const userList = Array.isArray(users.data) ? users.data : [];
 
   async function findUser(event) {
     event.preventDefault();
-    setLookupError(""); setLookup(null); setLookupIdError("");
-    if (!validUuid(lookupId)) return setLookupIdError("Enter a valid user ID.");
-    setLookupBusy(true);
-    try { setLookup(await usersApi.get(lookupId.trim())); }
-    catch (reason) { setLookupError(reason.message); }
-    finally { setLookupBusy(false); }
-  }
-  function beginEdit(user) {
-    setEditId(user.id);
-    setEditEmail(user.email);
-    setEditEmailError("");
-  }
-  async function saveEmail(event) {
-    event.preventDefault();
-    setEditEmailError("");
-    if (!validEmail(editEmail)) return setEditEmailError("Please enter a valid email address.");
-    setBusy(true);
+    setError("");
+    setMessage("");
+    setLookup(null);
     try {
-      await usersApi.updateOtherEmail(editId, { email: editEmail.trim() });
-      setEditId(null); users.refetch();
-      if (lookup?.id === editId) setLookup({ ...lookup, email: editEmail.trim() });
-      notify("Email updated.");
+      setLookup(await usersApi.get(lookupId.trim()));
     } catch (reason) {
-      setEditEmailError(reason.message);
-    } finally {
-      setBusy(false);
+      setError(reason.message);
     }
   }
 
-  return <section>
-    <div className="page-heading"><div><h2>Users</h2><p>Admin only. Manage every registered account.</p></div></div>
-    <div className="admin-grid">
-      <div className="card list-table">
-        <LoadState loading={users.loading} error={users.error} empty={!list.length} emptyTitle="No users found" onRetry={users.refetch}>
-          <table><thead><tr><th>User</th><th>Role</th><th>ID</th><th /></tr></thead><tbody>{list.map((person) => <tr key={person.id}>
-            <td><div className="user-cell"><Avatar email={person.email} size="small" />{person.email}</div></td>
-            <td><Pill kind="role" value={person.role} /></td>
-            <td><span title={person.id}>{shortId(person.id)}</span></td>
-            <td>{editId === person.id ? <form className="inline-email-form" onSubmit={saveEmail}><input aria-label={`New email for ${person.email}`} type="email" value={editEmail} onChange={(event) => { setEditEmail(event.target.value); setEditEmailError(""); }} required /><Button type="submit" size="small" disabled={busy}>Save</Button><Button size="small" onClick={() => setEditId(null)}>Cancel</Button>{editEmailError && <span className="field-error">{editEmailError}</span>}</form> : <Button size="small" onClick={() => beginEdit(person)}>Edit email</Button>}</td>
-          </tr>)}</tbody></table>
-        </LoadState>
-      </div>
-      <aside className="card card-pad"><h3>Look up by ID</h3><form className="form-grid" onSubmit={findUser} noValidate><FormField id="lookup-user-id" label="User ID" placeholder="uuid" value={lookupId} error={lookupIdError} onChange={(event) => { setLookupId(event.target.value); setLookupIdError(""); }} />{lookupError && <div className="inline-error" role="alert">{lookupError}</div>}<Button type="submit" variant="primary" disabled={lookupBusy}>{lookupBusy ? "Looking up…" : "Look up"}</Button></form>{lookup && <div className="lookup-result"><Avatar email={lookup.email} /><div><strong>{lookup.email}</strong><Pill kind="role" value={lookup.role} /><span>{shortId(lookup.id)}</span></div><Button size="small" onClick={() => beginEdit(lookup)}>Edit email</Button></div>}</aside>
-    </div>
-  </section>;
+  async function saveEmail(user) {
+    const email = (emailEdits[user.id] ?? user.email).trim();
+    if (!email) {
+      setError("Email cannot be empty.");
+      return;
+    }
+    setBusyId(user.id);
+    setError("");
+    try {
+      await usersApi.updateOtherEmail(user.id, { email });
+      setMessage("User email updated.");
+      users.refetch();
+      if (lookup?.id === user.id) setLookup({ ...lookup, email });
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  return (
+    <section>
+      <PageTitle eyebrow="Administration" title="Users" description="Look up accounts and update user email addresses." />
+      {error && <Notice onDismiss={() => setError("")}>{error}</Notice>}
+      {message && <Notice tone="success" onDismiss={() => setMessage("")}>{message}</Notice>}
+      <Panel className="lookup-panel">
+        <div><h2>Find a user</h2><p className="muted">Search by the account UUID.</p></div>
+        <form className="inline-form admin-lookup" onSubmit={findUser}>
+          <Field label="User ID" id="admin-user-id"><input id="admin-user-id" value={lookupId} onChange={(event) => setLookupId(event.target.value)} required /></Field>
+          <Button type="submit" tone="primary">Look up</Button>
+        </form>
+        {lookup && <UserRow user={lookup} email={emailEdits[lookup.id] ?? lookup.email} onEmailChange={(value) => setEmailEdits({ ...emailEdits, [lookup.id]: value })} onSave={() => saveEmail(lookup)} busy={busyId === lookup.id} />}
+      </Panel>
+      <div className="section-heading"><div><span className="eyebrow">{userList.length} accounts</span><h2>All users</h2></div></div>
+      <LoadingState loading={users.loading} error={users.error} empty={!userList.length} emptyText="No users found." onRetry={users.refetch}>
+        <div className="admin-user-list">
+          {userList.map((user) => (
+            <UserRow
+              key={user.id}
+              user={user}
+              email={emailEdits[user.id] ?? user.email}
+              onEmailChange={(value) => setEmailEdits({ ...emailEdits, [user.id]: value })}
+              onSave={() => saveEmail(user)}
+              busy={busyId === user.id}
+            />
+          ))}
+        </div>
+      </LoadingState>
+    </section>
+  );
 }
 
-function shortId(value) {
-  return value && value.length > 10 ? `${value.slice(0, 4)}…${value.slice(-4)}` : value;
+function UserRow({ user, email, onEmailChange, onSave, busy }) {
+  return (
+    <Panel className="admin-user">
+      <div className="admin-user-info">
+        <strong>{user.name || user.email || "Account"}</strong>
+        <span className="muted small">{user.id}</span>
+        {user.username && <span className="muted small">@{user.username}</span>}
+      </div>
+      <div className="admin-email-form">
+        <Field label="Email" id={`admin-email-${user.id}`}><input id={`admin-email-${user.id}`} type="email" value={email || ""} onChange={(event) => onEmailChange(event.target.value)} /></Field>
+        <Button size="small" onClick={onSave} disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
+      </div>
+    </Panel>
+  );
 }

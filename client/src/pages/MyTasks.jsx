@@ -1,81 +1,84 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { projectsApi, tasksApi } from "../api/client.js";
 import { useFetch } from "../hooks/useFetch.js";
-import Button from "../components/Button.jsx";
-import FormField from "../components/FormField.jsx";
-import LoadState from "../components/LoadState.jsx";
-import Pill from "../components/Pill.jsx";
+import { Badge, Button, Field, LoadingState, PageTitle, Panel, formatDate } from "../components/Primitives.jsx";
+
+const initialFilters = { search: "", priority: "", completed: "", sort: "created_at", order: "desc" };
 
 export default function MyTasks() {
-  const [params, setParams] = useSearchParams();
-  const searchKey = params.toString();
-  const query = useMemo(() => {
-    const url = new URLSearchParams(searchKey);
-    return {
-      page: url.get("page") || "1",
-      limit: url.get("limit") || "10",
-      search: url.get("search") || "",
-      priority: url.get("priority") || "",
-      completed: url.get("completed") || "",
-      sort: url.get("sort") || "created_at",
-      order: url.get("order") || "desc",
-    };
-  }, [searchKey]);
-  const tasks = useFetch(() => tasksApi.list(query), [searchKey]);
+  const [filters, setFilters] = useState(initialFilters);
+  const [query, setQuery] = useState({ ...initialFilters, page: "1", limit: "10" });
+  const tasks = useFetch(() => tasksApi.list(query), Object.values(query));
   const projects = useFetch(projectsApi.list);
-  const [search, setSearch] = useState(query.search);
-  const projectNames = new Map((projects.data || []).map((project) => [project.id, project.project_name]));
   const rows = Array.isArray(tasks.data?.items) ? tasks.data.items : [];
-  const totalPages = tasks.data?.pagination?.total_pages || 1;
-  const currentPage = Number(query.page) || 1;
+  const totalPages = Number(tasks.data?.pagination?.total_pages) || 1;
+  const page = Number(query.page) || 1;
+  const projectNames = new Map((projects.data || []).map((project) => [project.id, project.project_name]));
 
-  useEffect(() => setSearch(query.search), [query.search]);
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      if (search !== query.search) updateParams({ search, page: "1" }, true);
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [search, query.search, searchKey]);
-
-  function updateParams(updates, replace = false) {
-    const next = new URLSearchParams(searchKey);
-    Object.entries(updates).forEach(([key, value]) => {
-      if (value) next.set(key, value);
-      else next.delete(key);
-    });
-    if (!next.has("limit")) next.set("limit", "10");
-    if (!next.has("sort")) next.set("sort", "created_at");
-    if (!next.has("order")) next.set("order", "desc");
-    setParams(next, { replace });
+  function applyFilters(event) {
+    event.preventDefault();
+    setQuery({ ...filters, page: "1", limit: "10" });
   }
 
-  return <section>
-    <div className="page-heading"><div><h2>My Tasks</h2><p>Across every project you belong to.</p></div></div>
-    <div className="task-filters">
-      <FormField id="task-search" label="Search tasks" type="search" placeholder="Search tasks" value={search} onChange={(event) => setSearch(event.target.value)} />
-      <FormField id="task-priority" label="Priority"><select id="task-priority" value={query.priority} onChange={(event) => updateParams({ priority: event.target.value, page: "1" })}><option value="">All priorities</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></FormField>
-      <FormField id="task-status" label="Status"><select id="task-status" value={query.completed} onChange={(event) => updateParams({ completed: event.target.value, page: "1" })}><option value="">All statuses</option><option value="false">To do</option><option value="true">Done</option></select></FormField>
-      <FormField id="task-sort" label="Sort"><select id="task-sort" value={query.sort} onChange={(event) => updateParams({ sort: event.target.value, page: "1" })}><option value="created_at">Created</option><option value="due_date">Due date</option><option value="title">Title</option><option value="priority">Priority</option></select></FormField>
-      <FormField id="task-order" label="Order"><select id="task-order" value={query.order} onChange={(event) => updateParams({ order: event.target.value, page: "1" })}><option value="desc">Newest first</option><option value="asc">Oldest first</option></select></FormField>
-    </div>
-    <div className="card list-table">
-      <LoadState loading={tasks.loading} error={tasks.error} empty={!rows.length} emptyTitle="No tasks match these filters" onRetry={tasks.refetch}>
-        <table><thead><tr><th>Task</th><th>Project</th><th>Priority</th><th>Due</th><th>Status</th></tr></thead><tbody>{rows.map((task) => <tr key={task.id}>
-          <td><Link className="task-table-link" to={`/tasks/${task.id}`}>{task.title}</Link></td>
-          <td><Link className="project-table-link" to={`/projects/${task.project_id}`}>{projectNames.get(task.project_id) || "Project"}</Link></td>
-          <td><Pill kind="priority" value={task.priority} /></td>
-          <td>{formatDate(task.due_date)}</td>
-          <td><Pill value={task.completed ? "completed" : "active"} /></td>
-        </tr>)}</tbody></table>
-      </LoadState>
-    </div>
-    <div className="pagination"><Button size="small" disabled={currentPage <= 1} onClick={() => updateParams({ page: String(currentPage - 1) })}>‹ &nbsp;Prev</Button><span>Page {currentPage} of {totalPages}</span><Button size="small" disabled={currentPage >= totalPages} onClick={() => updateParams({ page: String(currentPage + 1) })}>Next &nbsp;›</Button></div>
-  </section>;
-}
+  function changePage(nextPage) {
+    setQuery((current) => ({ ...current, page: String(nextPage) }));
+  }
 
-function formatDate(value) {
-  if (!value) return "—";
-  const date = new Date(String(value).replace(" ", "T"));
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return (
+    <section>
+      <PageTitle eyebrow="Workspace" title="My tasks" description="Tasks across every project you belong to." />
+      <form className="filter-panel" onSubmit={applyFilters}>
+        <Field label="Search" id="task-search">
+          <input id="task-search" type="search" placeholder="Find a task…" value={filters.search} onChange={(event) => setFilters({ ...filters, search: event.target.value })} />
+        </Field>
+        <Field label="Priority" id="task-priority-filter">
+          <select id="task-priority-filter" value={filters.priority} onChange={(event) => setFilters({ ...filters, priority: event.target.value })}>
+            <option value="">All priorities</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+          </select>
+        </Field>
+        <Field label="Status" id="task-status-filter">
+          <select id="task-status-filter" value={filters.completed} onChange={(event) => setFilters({ ...filters, completed: event.target.value })}>
+            <option value="">All statuses</option><option value="false">To do</option><option value="true">Done</option>
+          </select>
+        </Field>
+        <Field label="Sort by" id="task-sort">
+          <select id="task-sort" value={filters.sort} onChange={(event) => setFilters({ ...filters, sort: event.target.value })}>
+            <option value="created_at">Created</option><option value="due_date">Due date</option><option value="title">Title</option><option value="priority">Priority</option>
+          </select>
+        </Field>
+        <Field label="Order" id="task-order">
+          <select id="task-order" value={filters.order} onChange={(event) => setFilters({ ...filters, order: event.target.value })}>
+            <option value="desc">Newest first</option><option value="asc">Oldest first</option>
+          </select>
+        </Field>
+        <Button type="submit" tone="primary">Apply filters</Button>
+      </form>
+      <LoadingState loading={tasks.loading} error={tasks.error} empty={!rows.length} emptyText="No tasks match these filters." onRetry={tasks.refetch}>
+        <Panel className="table-panel">
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Task</th><th>Project</th><th>Priority</th><th>Due</th><th>Status</th></tr></thead>
+              <tbody>
+                {rows.map((task) => (
+                  <tr key={task.id}>
+                    <td><Link className="table-link" to={`/tasks/${task.id}`}>{task.title}</Link></td>
+                    <td><Link className="muted-link" to={`/projects/${task.project_id}`}>{projectNames.get(task.project_id) || "Project"}</Link></td>
+                    <td><Badge kind={`priority-${task.priority || "medium"}`}>{task.priority || "medium"}</Badge></td>
+                    <td>{formatDate(task.due_date, { month: "short", day: "numeric" })}</td>
+                    <td><Badge kind={task.completed ? "success" : "neutral"}>{task.completed ? "Done" : "To do"}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      </LoadingState>
+      <div className="pagination">
+        <Button size="small" disabled={page <= 1} onClick={() => changePage(page - 1)}>Previous</Button>
+        <span>Page {page} of {totalPages}</span>
+        <Button size="small" disabled={page >= totalPages} onClick={() => changePage(page + 1)}>Next</Button>
+      </div>
+    </section>
+  );
 }

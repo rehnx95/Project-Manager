@@ -6,7 +6,7 @@ const securityDatabase = require("../repository/securityDatabase");
 const { isUniqueViolation } = require("../utils/databaseErrors");
 const { canModifyAnotherAdmin } = require("../utils/permissions");
 
-async function signup(email, password) {
+async function signup(email, password, profile) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[userService] signup");
   const existing = await usersDatabase.findByEmail(email);
   if (existing) {
@@ -19,10 +19,15 @@ async function signup(email, password) {
   };
   let created_user;
   try {
-    created_user = await usersDatabase.createUsers(new_user);
+    created_user = profile
+      ? await usersDatabase.createUsersWithProfile(new_user, profile)
+      : await usersDatabase.createUsers(new_user);
   } catch (error) {
     if (isUniqueViolation(error, "users_email_key")) {
       return { success: false, error: "Email Already Exist" };
+    }
+    if (isUniqueViolation(error, "profiles_username_key")) {
+      return { success: false, error: "Username is not available" };
     }
     throw error;
   }
