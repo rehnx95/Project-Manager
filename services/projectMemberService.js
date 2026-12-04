@@ -1,7 +1,7 @@
 const projectMembersDatabase = require("../repository/projectMembersDatabase");
 const projectsDatabase = require("../repository/projectsDatabase");
 const usersDatabase = require("../repository/usersDatabase");
-const securityDatabase = require("../repository/securityDatabase");
+const { isUniqueViolation } = require("../utils/databaseErrors");
 
 async function getMembership(project_id, user_id) {
   console.log(
@@ -67,13 +67,24 @@ async function addMemberToProject(
   if (existing_membership) {
     return { success: false, error: "User Already Member Of That Project" };
   }
-  const added_member = await projectMembersDatabase.addMemberToProject(
-    project_id,
-    target_user_id,
-    new_role,
-  );
-  await securityDatabase.createAuditLog(requesting_user_id, "project.member.add", "project", project_id, { user_id: target_user_id, role: new_role });
-  return { success: true, value: added_member };
+  let added_member;
+  try {
+    added_member = await projectMembersDatabase.addMemberWithAudit(
+      project_id,
+      target_user_id,
+      new_role,
+      requesting_user_id,
+    );
+  } catch (error) {
+    if (isUniqueViolation(error, "project_members_pkey")) {
+      return { success: false, error: "User Already Member Of That Project" };
+    }
+    throw error;
+  }
+  if (added_member.error) {
+    return { success: false, error: added_member.error };
+  }
+  return { success: true, value: added_member.value };
 }
 
 async function getAllMembersOfProject(user_id, project_id) {
@@ -104,17 +115,6 @@ async function getAllMembersOfProject(user_id, project_id) {
       },
     })),
   };
-}
-
-async function countOwner(project_id) {
-  console.log(
-    new Date().toLocaleTimeString("en-GB"),
-    "[projectMemberService] countOwner",
-  );
-  const member_list =
-    await projectMembersDatabase.getAllMembersOfProject(project_id);
-  const count = member_list.filter((x) => x.role === "owner").length;
-  return count;
 }
 
 async function removeMemberFromProject(
@@ -148,11 +148,37 @@ async function removeMemberFromProject(
   if (!target_membership) {
     return { success: false, error: "Forbidden Not Member Of That Project" };
   }
-  const removal = await projectMembersDatabase.removeMemberWithOwnerProtection(project_id, target_user_id);
+  const removal = await projectMembersDatabase.removeMemberWithOwnerProtection(
+    project_id,
+    target_user_id,
+    requesting_user_id,
+    "project.member.remove",
+    { user_id: target_user_id },
+  );
   if (removal.error) return { success: false, error: removal.error };
-  const removed_member = removal.value;
-  await securityDatabase.createAuditLog(requesting_user_id, "project.member.remove", "project", project_id, { user_id: target_user_id });
-  return { success: true, value: removed_member };
+  return { success: true, value: removal.value };
+}
+
+async function leaveProject(project_id, user_id) {
+  const project = await projectsDatabase.getOneProject(project_id);
+  if (!project) {
+    return { success: false, error: "Project Not Exist" };
+  }
+  const membership = await projectMembersDatabase.getMembership(
+    project_id,
+    user_id,
+  );
+  if (!membership) {
+    return { success: false, error: "Forbidden Not Member Of That Project" };
+  }
+  const removal = await projectMembersDatabase.removeMemberWithOwnerProtection(
+    project_id,
+    user_id,
+    user_id,
+    "project.member.leave",
+  );
+  if (removal.error) return { success: false, error: removal.error };
+  return { success: true, value: removal.value };
 }
 
 async function changeMemberRole(
@@ -188,11 +214,14 @@ async function changeMemberRole(
   if (!target_membership) {
     return { success: false, error: "Forbidden Not Member Of That Project" };
   }
-  const change = await projectMembersDatabase.changeMemberRoleWithOwnerProtection(project_id, target_user_id, new_role);
+  const change = await projectMembersDatabase.changeMemberRoleWithOwnerProtection(
+    project_id,
+    target_user_id,
+    new_role,
+    requesting_user_id,
+  );
   if (change.error) return { success: false, error: change.error };
-  const changed_member = change.value;
-  await securityDatabase.createAuditLog(requesting_user_id, "project.member.role_change", "project", project_id, { user_id: target_user_id, role: new_role });
-  return { success: true, value: changed_member };
+  return { success: true, value: change.value };
 }
 
 module.exports = {
@@ -200,5 +229,6 @@ module.exports = {
   changeMemberRole,
   getAllMembersOfProject,
   removeMemberFromProject,
+  leaveProject,
   getMembership,
 };

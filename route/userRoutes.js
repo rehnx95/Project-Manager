@@ -10,10 +10,11 @@ const authenticateToken = require("../middleware/authenticateToken");
 const authenticateRole = require("../middleware/authenticateRole");
 
 const asyncHandler = require("../utils/asyncHandler");
+const { authRateLimit } = require("../middleware/rateLimits");
 const dashboardControllers = require("../controllers/dashboardControllers");
 
-router.post("/users/signup", asyncHandler(userControllers.signup));
-router.post("/users/login", asyncHandler(userControllers.login));
+router.post("/users/signup", authRateLimit, asyncHandler(userControllers.signup));
+router.post("/users/login", authRateLimit, asyncHandler(userControllers.login));
 router.post("/users/logout", authenticateToken, asyncHandler(userControllers.logout));
 router.get("/dashboard/summary", authenticateToken, asyncHandler(dashboardControllers.getDashboardSummary));
 

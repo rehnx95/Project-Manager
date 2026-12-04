@@ -18,12 +18,12 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/users": "http://localhost:8000",
-      "/projects": { target: "http://localhost:8000", bypass: spaNavigation },
-      "/tasks": { target: "http://localhost:8000", bypass: spaNavigation },
-      "/dashboard": { target: "http://localhost:8000", bypass: spaNavigation },
-      "/database": "http://localhost:8000",
-      "/testing": "http://localhost:8000",
+      "/users": "http://localhost:9000",
+      "/projects": { target: "http://localhost:9000", bypass: spaNavigation },
+      "/tasks": { target: "http://localhost:9000", bypass: spaNavigation },
+      "/dashboard": { target: "http://localhost:9000", bypass: spaNavigation },
+      "/database": "http://localhost:9000",
+      "/testing": "http://localhost:9000",
     },
   },
 });

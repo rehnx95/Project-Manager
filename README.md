@@ -14,7 +14,7 @@ The API and built frontend are served from the same Express application. Vite pr
 - **Users & Profiles** — account management, profile create/update, admin-only user listing
 - **Email management** — users update their own email (`PATCH /users`); admins can update any user's email from the admin panel (`PATCH /users/:target_id`, admin-only)
 - **Projects** — create, read, update, delete, with ownership rules, and a clear split between projects you **created** and projects you're **involved in** as a member
-- **Project Members** — invite/remove members, role management (`owner` / `member`), last-owner protection
+- **Project Members** — invite/remove members, role management (`owner` / `member`), self-service leave, last-owner protection
 - **Tasks** — full CRUD, priority level, optional due dates, completion toggling, pagination, and permission-aware editing
 - **Tags** — project-scoped tags that members can attach/detach to tasks (many-to-many)
 - **Task assignments** — project owners assign tasks to project members
@@ -169,13 +169,14 @@ The application is organized as **routes → controllers → services → reposi
 
 - A signed-in user can access only projects where they are a member.
 - Project owners manage project settings, members, roles, task assignments, tags, and destructive project actions.
-- Members can collaborate through tasks and comments according to task-level permissions.
+- All project members can create tasks and collaborate through tasks and comments according to task-level permissions.
 - Task creators, assignees, and project owners can edit or complete tasks.
 - Only project owners can delete tasks, assign users, create project tags, manage members, or delete projects.
-- The last project owner cannot be removed or demoted.
-- Account deletion is refused while the user belongs to any project; the user must leave all memberships first.
+- The last project owner cannot be removed, demoted, or leave.
+- Account deletion preserves shared work and is refused while the user owns projects, belongs to projects, created tasks/comments, or is assigned to tasks.
 - Admin-only routes manage users, while admins cannot modify another admin's email.
 - JWT sessions are stored server-side and logout revokes the current session.
+- PATCH endpoints accept partial field updates; sending `due_date: null` clears a task deadline.
 
 ## API Overview
 
@@ -187,7 +188,7 @@ All routes are prefixed at the app root. Protected routes require `Authorization
 | **Users**                             | `GET/POST/PATCH /users/profile`, `DELETE /users`, `GET /users` (admin)                                                                                                              |
 | **Email**                             | `PATCH /users` (update your own email), `PATCH /users/:target_id` (admin updates any user's email), `GET /users/:target_id` (admin lookup)                                          |
 | **Projects**                          | `POST /projects`, `GET /projects` (projects you're involved in), `GET /projects/created` (projects you created), `GET /projects/:id`, `PATCH /projects/:id`, `DELETE /projects/:id` |
-| **Project Members**                   | `GET /projects/:id/membership`, `GET /projects/:id/members`, `POST/PATCH/DELETE /projects/:id/users/:userId`                                                                        |
+| **Project Members**                   | `GET /projects/:id/membership`, `DELETE /projects/:id/membership` (leave), `GET /projects/:id/members`, `POST/PATCH/DELETE /projects/:id/users/:userId`                            |
 | **Tasks**                             | `POST /projects/:id/tasks`, `GET /tasks`, `GET/PATCH/DELETE /tasks/:id`, `PATCH /tasks/:id/complete`                                                                                |
 | **Tags**                              | `POST/GET /projects/:projectId/tags`, `POST/GET/DELETE /tasks/:taskId/tags/:tagId`                                                                                                 |
 | **Assignments**                       | `GET /tasks/:taskId/assignees`, `POST/DELETE /tasks/:taskId/assignees/:userId`                                                                                                     |
@@ -205,7 +206,7 @@ For the full endpoint catalog with example bodies, run the app locally (or hit t
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 20.19+ (20.x) or 22.12+
 - A PostgreSQL database (local or managed)
 
 ### 1. Clone & install
@@ -247,9 +248,12 @@ JWT_SECRET=your_jwt_secret
 
 # Optional — gates the /testing console and the /database SQL runner
 SECRET_KEY=your_testing_key
+
+# Optional — trusted CA certificate PEM for remote PostgreSQL TLS
+DB_SSL_CA=-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----
 ```
 
-> **Note:** If you're connecting to a managed Postgres instance (e.g. Render, Supabase, Neon), SSL is required. `db.js` is already configured with `ssl: { rejectUnauthorized: false }` for this.
+> **Note:** Remote PostgreSQL connections use TLS certificate verification by default. Set `DB_SSL_CA` to a trusted CA PEM when your provider uses a private certificate authority. Set `DB_SSL_REJECT_UNAUTHORIZED=false` only as a last resort.
 
 ### 4. Run it
 
@@ -257,7 +261,7 @@ SECRET_KEY=your_testing_key
 npm start
 ```
 
-The server listens on `http://localhost:8000`, serving the API and the built frontend from the same origin.
+The server listens on `http://localhost:9000` by default (or the configured `PORT`), serving the API and the built frontend from the same origin.
 
 ---
 
@@ -270,7 +274,7 @@ npm run client:install
 npm run client:dev
 ```
 
-Open `http://localhost:5173` for frontend development. Vite forwards API calls to `http://localhost:8000`; run the backend separately with `npm start` and configure its database and secrets in `.env`.
+Open `http://localhost:5173` for frontend development. Vite forwards API calls to `http://localhost:9000`; run the backend separately with `npm start` and configure its database and secrets in `.env`.
 
 Create the production frontend bundle with:
 
@@ -303,8 +307,10 @@ Deployed on **Render.com**:
 - The `/testing` console and the `/database` raw SQL endpoint are both gated behind a constant-time comparison against a server-side secret key (`SECRET_KEY`), not a regular user JWT — a normal logged-in user cannot reach either, even with a valid token
 - `POST /database` executes arbitrary SQL against the live database with no statement-type restrictions; it's intended purely as an owner-only debugging tool, not a feature exposed to end users
 - Owner-console access is exchanged for a short-lived HttpOnly cookie through `POST /testing/access`, preventing the secret from remaining in the page URL.
-- Account deletion is blocked while a user belongs to any project, and project/task ownership relationships use cascading foreign keys.
+- Account deletion is blocked while the account owns projects, belongs to projects, created tasks/comments, or is assigned to tasks, preventing cascades from deleting shared work. Private notes and profile data are removed with the account.
 - Audit-log actor references use `SET NULL` so audit history can survive account removal.
+- Login, signup, and owner-console key exchange endpoints are rate-limited. The owner-console cookie is marked `Secure` in production.
+- The API is same-origin in production and proxied through Vite locally; it does not enable cross-origin access by default.
 
 ---
 

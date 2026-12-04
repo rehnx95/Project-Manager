@@ -1,9 +1,9 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const usersDatabase = require("../repository/usersDatabase");
 const securityDatabase = require("../repository/securityDatabase");
-const { success } = require("zod");
-const { error } = require("console");
+const { isUniqueViolation } = require("../utils/databaseErrors");
 
 async function signup(email, password) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[userService] signup");
@@ -16,7 +16,15 @@ async function signup(email, password) {
     email,
     password: hashed_password,
   };
-  const created_user = await usersDatabase.createUsers(new_user);
+  let created_user;
+  try {
+    created_user = await usersDatabase.createUsers(new_user);
+  } catch (error) {
+    if (isUniqueViolation(error, "users_email_key")) {
+      return { success: false, error: "Email Already Exist" };
+    }
+    throw error;
+  }
   return { success: true, value: created_user };
 }
 
@@ -31,7 +39,7 @@ async function login(email, password) {
   if (!user || !is_match) {
     return { success: false, error: "Unauthorize" };
   }
-  const jti = require("crypto").randomUUID();
+  const jti = crypto.randomUUID();
   const token = jwt.sign(
     { id: user.id, email: user.email, role: user.role, jti },
     process.env.JWT_SECRET,
@@ -54,17 +62,24 @@ async function selfUpdateEmail(user_id, old_email, new_email) {
   if (email_check && email_check.id !== user_id) {
     return { success: false, error: "Email Already Exist" };
   }
-  const updated_user = await usersDatabase.updateEmail(user_id, new_email);
+  let updated_user;
+  try {
+    updated_user = await usersDatabase.updateEmailWithAudit(
+      user_id,
+      new_email,
+      user_id,
+      "user.email.update",
+      { old_email, new_email },
+    );
+  } catch (error) {
+    if (isUniqueViolation(error, "users_email_key")) {
+      return { success: false, error: "Email Already Exist" };
+    }
+    throw error;
+  }
   if (!updated_user) {
     return { success: false, error: "User Not Exist" };
   }
-  await securityDatabase.createAuditLog(
-    user_id,
-    "user.email.update",
-    "user",
-    user_id,
-    { old_email, new_email },
-  );
   const new_user = {
     id: updated_user.id,
     oldEmail: old_email,
@@ -97,22 +112,31 @@ async function updateOtherEmail(
     return { success: false, error: "Email Already Exist" };
   }
 
-  const user = await usersDatabase.getUser(target_id);
+  const user = await usersDatabase.getUserById(target_id);
+  if (!user) {
+    return { success: false, error: "User Not Exist" };
+  }
   if (user && user.role === "admin" && target_id !== requested_id) {
     return { success: false, error: "Forbidden Cannot Modify Another Admin" };
   }
-  const updated_user = await usersDatabase.updateEmail(target_id, new_email);
+  let updated_user;
+  try {
+    updated_user = await usersDatabase.updateEmailWithAudit(
+      target_id,
+      new_email,
+      requested_id,
+      "user.email.admin_update",
+      { old_email: user.email, new_email },
+    );
+  } catch (error) {
+    if (isUniqueViolation(error, "users_email_key")) {
+      return { success: false, error: "Email Already Exist" };
+    }
+    throw error;
+  }
   if (!updated_user) {
     return { success: false, error: "User Not Exist" };
   }
-  await securityDatabase.createAuditLog(
-    requested_id,
-    "user.email.admin_update",
-    "user",
-    target_id,
-    { old_email: user.email, new_email },
-  );
-
   const new_user = {
     id: target_id,
     oldEmail: user.email,
@@ -126,15 +150,6 @@ async function updateOtherEmail(
 async function getUserById(id) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[userService] getUser");
   const user = await usersDatabase.getUserById(id);
-  if (!user) {
-    return { success: false, error: "User Not Exist" };
-  }
-  return { success: true, value: user };
-}
-
-async function getUserByUsername(username) {
-  console.log(new Date().toLocaleTimeString("en-GB"), "[userService] getUser");
-  const user = await usersDatabase.getUserByUsername(username);
   if (!user) {
     return { success: false, error: "User Not Exist" };
   }
@@ -155,13 +170,10 @@ async function deleteUser(user_id) {
     new Date().toLocaleTimeString("en-GB"),
     "[userService] deleteUser",
   );
-  await securityDatabase.createAuditLog(
-    user_id,
-    "user.delete",
-    "user",
-    user_id,
-  );
   const deleted_user = await usersDatabase.deleteUser(user_id);
+  if (deleted_user?.error) {
+    return { success: false, error: deleted_user.error };
+  }
   if (!deleted_user) {
     return { success: false, error: "User Not Exist" };
   }
@@ -189,7 +201,18 @@ async function createProfile(user_id, new_name, new_bio, new_username) {
     new_bio,
     new_username,
   };
-  const created_profile = await usersDatabase.createProfile(new_profile);
+  let created_profile;
+  try {
+    created_profile = await usersDatabase.createProfile(new_profile);
+  } catch (error) {
+    if (isUniqueViolation(error, "profiles_username_key")) {
+      return { success: false, error: "Username is not available" };
+    }
+    if (isUniqueViolation(error, "profiles_user_id_key")) {
+      return { success: false, error: "Profile Already Exists" };
+    }
+    throw error;
+  }
   return { success: true, value: created_profile };
 }
 
@@ -198,16 +221,26 @@ async function updateProfile(user_id, new_name, new_bio, new_username) {
     new Date().toLocaleTimeString("en-GB"),
     "[userService] updateProfile",
   );
-  const existing = await usersDatabase.getUserByUsername(new_username);
-  if (existing && existing.id !== user_id) {
-    return { success: false, error: "Username is not available" };
+  if (new_username !== undefined) {
+    const existing = await usersDatabase.getUserByUsername(new_username);
+    if (existing && existing.id !== user_id) {
+      return { success: false, error: "Username is not available" };
+    }
   }
-  const updated_profile = await usersDatabase.updateProfile(
-    user_id,
-    new_name,
-    new_bio,
-    new_username,
-  );
+  let updated_profile;
+  try {
+    updated_profile = await usersDatabase.updateProfile(
+      user_id,
+      new_name,
+      new_bio,
+      new_username,
+    );
+  } catch (error) {
+    if (isUniqueViolation(error, "profiles_username_key")) {
+      return { success: false, error: "Username is not available" };
+    }
+    throw error;
+  }
   if (!updated_profile) return { success: false, error: "Profile Not Exist" };
 
   return { success: true, value: updated_profile };
@@ -231,7 +264,6 @@ module.exports = {
   deleteUser,
   logout,
   getUserById,
-  getUserByUsername,
   selfUpdateEmail,
   updateOtherEmail,
   updateProfile,

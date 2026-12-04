@@ -74,7 +74,7 @@ export default function Project() {
     </div>
     <Tabs value={tab} onChange={setTab} items={[{ value: "board", label: "Board" }, { value: "crew", label: "Crew" }, { value: "activity", label: "Activity" }]} />
     <div className="tab-content">
-      {tab === "board" && <ProjectBoard project={data} projectId={id} canAdd={canManage} />}
+      {tab === "board" && <ProjectBoard project={data} projectId={id} canAdd />}
       {tab === "crew" && <CrewTab projectId={id} canManage={canManage} />}
       {tab === "activity" && <ActivityTab projectId={id} />}
     </div>

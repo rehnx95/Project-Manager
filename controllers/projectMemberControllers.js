@@ -126,6 +126,19 @@ async function removeMemberFromProject(req, res) {
   res.status(204).send();
 }
 
+async function leaveProject(req, res) {
+  const project_id = parseUUIDParam(req, res, "project_id");
+  if (project_id === null) return;
+  const outcome = await projectMemberService.leaveProject(
+    project_id,
+    req.user.id,
+  );
+  if (outcome.success === false) {
+    return handleServiceError(res, outcome.error);
+  }
+  return res.status(204).send();
+}
+
 async function changeMemberRole(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectMemberControllers] changeMemberRole");
   const result = role_schema.safeParse(req.body);
@@ -166,5 +179,6 @@ module.exports = {
   addMemberToProject,
   getAllMembersOfProject,
   removeMemberFromProject,
+  leaveProject,
   changeMemberRole,
 };

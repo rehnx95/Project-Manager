@@ -1,4 +1,3 @@
-const { title } = require("node:process");
 const noteService = require("../services/noteService");
 const { z } = require("zod");
 
@@ -21,6 +20,10 @@ const note_schema = z.object({
   title: z.string().min(1, "Title is required"),
   body: z.string().min(1, "Body is required"),
 });
+const note_update_schema = note_schema.partial().refine(
+  (note) => Object.keys(note).length > 0,
+  "Provide at least one note field to update",
+);
 
 function handleServiceError(res, error) {
   console.log(
@@ -66,7 +69,7 @@ async function getOneNote(req, res) {
 async function updateNote(req, res) {
   const note_id = parseIdParam(req, res, "note_id");
   if (note_id === null) return;
-  const result = note_schema.safeParse(req.body);
+  const result = note_update_schema.safeParse(req.body);
   if (!result.success) {
     const errors = result.error.issues.map((issue) => issue.message);
     return res.status(400).json({ success: false, error: errors });

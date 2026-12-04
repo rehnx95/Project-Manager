@@ -119,6 +119,7 @@ export const tasksApi = {
   delete: (taskId) => request(`/tasks/${id(taskId)}`, { method: "DELETE" }),
 };
 export const membersApi = {
+  leave: (projectId) => request(`/projects/${id(projectId)}/membership`, { method: "DELETE" }),
   list: (projectId) => request(`/projects/${id(projectId)}/members`),
   add: (projectId, userId, body) => request(`/projects/${id(projectId)}/users/${id(userId)}`, json("POST", body)),
   update: (projectId, userId, body) => request(`/projects/${id(projectId)}/users/${id(userId)}`, json("PATCH", body)),

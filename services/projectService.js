@@ -1,9 +1,5 @@
 const projectsDatabase = require("../repository/projectsDatabase");
-const usersDatabase = require("../repository/usersDatabase");
 const projectMembersDatabase = require("../repository/projectMembersDatabase");
-const pool = require("../db");
-const securityDatabase = require("../repository/securityDatabase");
-const tasksDatabase = require("../repository/tasksDatabase");
 
 async function createProject(
   user_id,
@@ -18,19 +14,8 @@ async function createProject(
     new_description,
     new_status,
   };
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await projectsDatabase.createProject(new_project, client);
-    await projectMembersDatabase.addMemberToProject(result.id, user_id, "owner", client);
-    await client.query("COMMIT");
-    return { success: true, value: result };
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  const result = await projectsDatabase.createProjectWithOwner(new_project);
+  return { success: true, value: result };
 }
 
 // logged in user can see all their by searching with project id
@@ -77,25 +62,19 @@ async function getProjectsCreatedByUser(user_id) {
 // they were added to later by someone else.
 async function getProjectsInvolvedIn(user_id) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectService] getProjectsInvolvedIn");
-
-  const memberships =
-    await projectMembersDatabase.getAllProjectsOfUser(user_id);
-  const projects = await Promise.all(
-    memberships.map(async (m) => {
-      const project = await projectsDatabase.getOneProject(m.project_id);
-      return project ? {
-        ...project,
-        permissions: {
-          role: m.role,
-          can_edit: m.role === "owner",
-          can_delete: m.role === "owner",
-          can_manage_members: m.role === "owner",
-        },
-      } : null;
-    }),
-  );
-
-  return { success: true, value: (projects || []).filter(Boolean) };
+  const projects = await projectsDatabase.getProjectsForUser(user_id);
+  return {
+    success: true,
+    value: projects.map(({ role, ...project }) => ({
+      ...project,
+      permissions: {
+        role,
+        can_edit: role === "owner",
+        can_delete: role === "owner",
+        can_manage_members: role === "owner",
+      },
+    })),
+  };
 }
 
 async function getTaskByProject(user_id, project_id) {
@@ -113,17 +92,17 @@ async function getTaskByProject(user_id, project_id) {
     return { success: false, error: "Forbidden Not Assign To That Project" };
   }
 
-  const tasks = await projectsDatabase.getTaskByProject(project_id);
-  const value = await Promise.all((tasks || []).map(async (task) => ({
+  const tasks = await projectsDatabase.getTasksByProjectForUser(project_id, user_id);
+  const value = tasks.map(({ is_assignee, ...task }) => ({
     ...task,
     permissions: {
       can_edit: membership.role === "owner" || task.user_id === user_id ||
-        await tasksDatabase.isTaskAssignee(task.id, user_id),
+        is_assignee,
       can_complete: membership.role === "owner" || task.user_id === user_id ||
-        await tasksDatabase.isTaskAssignee(task.id, user_id),
+        is_assignee,
       can_delete: membership.role === "owner",
     },
-  })));
+  }));
   return { success: true, value };
 }
 
@@ -176,9 +155,14 @@ async function deleteProject(project_id, user_id) {
   if (!membership || membership.role !== "owner") {
     return { success: false, error: "Forbidden Only Owner Can Delete Project" };
   }
-  await securityDatabase.createAuditLog(user_id, "project.delete", "project", project_id);
-  const result = await projectsDatabase.deleteProject(project_id);
-  return { success: true, value: result };
+  const result = await projectsDatabase.deleteProjectWithAudit(
+    project_id,
+    user_id,
+  );
+  if (result.error) {
+    return { success: false, error: result.error };
+  }
+  return { success: true, value: result.value };
 }
 
 module.exports = {

@@ -10,6 +10,12 @@ router.get(
   asyncHandler(projectMemberControllers.getMembership),
 );
 
+router.delete(
+  "/projects/:project_id/membership",
+  authenticateToken,
+  asyncHandler(projectMemberControllers.leaveProject),
+);
+
 router.post(
   "/projects/:project_id/users/:target_user_id",
   authenticateToken,

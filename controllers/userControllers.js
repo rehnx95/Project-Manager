@@ -40,16 +40,20 @@ const profile_schema = z.object({
   bio: z.string().min(1, "Bio is required"),
   username: username_schema,
 });
+const profile_update_schema = profile_schema.partial().refine(
+  (profile) => Object.keys(profile).length > 0,
+  "Provide at least one profile field to update",
+);
 
 function handleServiceError(res, error) {
   console.log(
     new Date().toLocaleTimeString("en-GB"),
     "[userControllers] handleServiceError",
   );
-  if (
-    error === "Unauthorize" ||
-    error === "Forbidden Only Owner Can Update Other Email"
-  ) {
+  if (error === "Unauthorize") {
+    return res.status(401).json({ success: false, error });
+  }
+  if (error === "Forbidden Only Owner Can Update Other Email") {
     return res.status(403).json({ success: false, error });
   }
   if (error === "User Not Exist" || error === "Profile Not Exist") {
@@ -61,7 +65,9 @@ function handleServiceError(res, error) {
 
   if (
     error === "Email Already Exist" ||
-    error === "Username is not available"
+    error === "Username is not available" ||
+    error === "Profile Already Exists" ||
+    (typeof error === "string" && error.startsWith("Account deletion blocked"))
   ) {
     return res.status(409).json({ success: false, error });
   }
@@ -187,23 +193,6 @@ async function getUserById(req, res) {
   res.status(200).json({ success: true, value: outcome.value });
 }
 
-async function getUserByUsername(req, res) {
-  console.log(
-    new Date().toLocaleTimeString("en-GB"),
-    "[userControllers] getUserByUsername",
-  );
-  const result = z.object({ username: username_schema }).safeParse(req.body);
-  if (!result.success) {
-    const errors = result.error.issues.map((issue) => issue.message);
-    return res.status(400).json({ success: false, error: errors });
-  }
-  const outcome = await UserService.getUserByUsername(result.data.username);
-  if (outcome.success === false) {
-    return handleServiceError(res, outcome.error);
-  }
-  res.status(200).json({ success: true, value: outcome.value });
-}
-
 async function getAllUsers(req, res) {
   console.log(
     new Date().toLocaleTimeString("en-GB"),
@@ -256,7 +245,7 @@ async function updateProfile(req, res) {
     new Date().toLocaleTimeString("en-GB"),
     "[userControllers] updateProfile",
   );
-  const result = profile_schema.safeParse(req.body);
+  const result = profile_update_schema.safeParse(req.body);
   if (!result.success) {
     const errors = result.error.issues.map((issue) => issue.message);
     return res.status(400).json({ success: false, error: errors });
@@ -292,7 +281,6 @@ module.exports = {
   getAllUsers,
   deleteUser,
   getUserById,
-  getUserByUsername,
   selfUpdateEmail,
   updateOtherEmail,
   createProfile,

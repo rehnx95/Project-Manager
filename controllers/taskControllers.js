@@ -11,6 +11,10 @@ const task_schema = z.object({
     message: "Please provide a valid date",
   }).nullable(),
 });
+const task_update_schema = task_schema.partial().refine(
+  (task) => Object.keys(task).length > 0,
+  "Provide at least one task field to update",
+);
 
 const id_schema = z.coerce.number().int().positive();
 const uuid_schema = z.uuid();
@@ -170,20 +174,13 @@ async function updateTask(req, res) {
   const task_id = parseIdParam(req, res, "task_id");
   if (task_id === null) return;
 
-  const result = task_schema.safeParse(req.body);
+  const result = task_update_schema.safeParse(req.body);
   if (!result.success) {
     const errors = result.error.issues.map((issue) => issue.message);
     return res.status(400).json({ success: false, error: errors });
   }
 
-  const { title, priority, due_date } = result.data;
-  const outcome = await taskService.updateTask(
-    req.user.id,
-    task_id,
-    title,
-    priority,
-    due_date,
-  );
+  const outcome = await taskService.updateTask(req.user.id, task_id, result.data);
 
   if (outcome.success === false) {
     return handleServiceError(res, outcome.error);
@@ -234,7 +231,9 @@ async function assignTask(req, res) {
   }
   const outcome = await taskService.assignTask(req.user.id, task_id, targetResult.data);
   if (outcome.success === false) return handleServiceError(res, outcome.error);
-  return res.status(201).json({ success: true, value: outcome.value });
+  return res
+    .status(outcome.created ? 201 : 200)
+    .json({ success: true, value: outcome.value });
 }
 
 async function unassignTask(req, res) {

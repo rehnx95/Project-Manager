@@ -21,6 +21,10 @@ const project_schema = z.object({
     message: "Status must be active, archived, or completed",
   }),
 });
+const project_update_schema = project_schema.partial().refine(
+  (project) => Object.keys(project).length > 0,
+  "Provide at least one project field to update",
+);
 
 function handleServiceError(res, error) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectControllers] handleServiceError");
@@ -141,7 +145,7 @@ async function updateProject(req, res) {
   const project_id = parseUUIDParam(req, res, "project_id");
   if (project_id === null) return;
 
-  const result = project_schema.safeParse(req.body);
+  const result = project_update_schema.safeParse(req.body);
 
   if (!result.success) {
     const errors = result.error.issues.map((issue) => issue.message);

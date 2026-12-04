@@ -1,4 +1,6 @@
 const pool = require("../db");
+const securityDatabase = require("./securityDatabase");
+const { withTransaction } = require("./transaction");
 
 async function getMembership(project_id, user_id) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectMembersDatabase] getMembership");
@@ -32,44 +34,81 @@ async function getAllMembersOfProject(project_id) {
   return result.rows;
 }
 
-async function getAllProjectsOfUser(user_id) {
-  console.log(new Date().toLocaleTimeString("en-GB"), "[projectMembersDatabase] getAllProjectsOfUser");
-  const result = await pool.query(
-    "SELECT * FROM project_members WHERE user_id = $1",
-    [user_id],
-  );
-  return result.rows;
-}
-
-async function removeMemberFromProject(project_id, user_id) {
-  console.log(new Date().toLocaleTimeString("en-GB"), "[projectMembersDatabase] removeMemberFromProject");
-  const result = await pool.query(
-    "DELETE FROM project_members WHERE project_id = $1 AND user_id = $2 RETURNING *",
-    [project_id, user_id],
-  );
-  return result.rows[0];
-}
-
-async function changeMemberRole(project_id, user_id, new_role) {
-  console.log(new Date().toLocaleTimeString("en-GB"), "[projectMembersDatabase] changeMemberRole");
-  const result = await pool.query(
-    "UPDATE project_members SET role = $3 WHERE project_id = $1 AND user_id = $2 RETURNING *",
-    [project_id, user_id, new_role],
-  );
-  return result.rows[0];
-}
-
-async function removeMemberWithOwnerProtection(project_id, target_user_id) {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT id FROM projects WHERE id=$1 FOR UPDATE", [project_id]);
-    const target = await client.query(
+async function addMemberWithAudit(
+  project_id,
+  user_id,
+  new_role,
+  actor_user_id,
+) {
+  return withTransaction(async (client) => {
+    const project = await client.query(
+      "SELECT id FROM projects WHERE id=$1 FOR UPDATE",
+      [project_id],
+    );
+    if (project.rowCount === 0) return { error: "Project Not Exist" };
+    const requester = await client.query(
       "SELECT role FROM project_members WHERE project_id=$1 AND user_id=$2 FOR UPDATE",
+      [project_id, actor_user_id],
+    );
+    if (!requester.rows[0] || requester.rows[0].role !== "owner") {
+      return {
+        error: "Forbidden Only Owner Can Add Member To That Project",
+      };
+    }
+    const user = await client.query("SELECT id FROM users WHERE id=$1", [
+      user_id,
+    ]);
+    if (user.rowCount === 0) return { error: "User Not Exist" };
+    const member = await addMemberToProject(
+      project_id,
+      user_id,
+      new_role,
+      client,
+    );
+    await securityDatabase.createAuditLog(
+      actor_user_id,
+      "project.member.add",
+      "project",
+      project_id,
+      { user_id, role: new_role },
+      client,
+    );
+    return { value: member };
+  });
+}
+
+async function removeMemberWithOwnerProtection(
+  project_id,
+  target_user_id,
+  actor_user_id,
+  action,
+  metadata = {},
+) {
+  return withTransaction(async (client) => {
+    const project = await client.query(
+      "SELECT id FROM projects WHERE id=$1 FOR UPDATE",
+      [project_id],
+    );
+    if (project.rowCount === 0) return { error: "Project Not Exist" };
+    if (action === "project.member.leave" && actor_user_id !== target_user_id) {
+      return { error: "Forbidden Not Member Of That Project" };
+    }
+    if (action !== "project.member.leave") {
+      const requester = await client.query(
+        "SELECT role FROM project_members WHERE project_id=$1 AND user_id=$2 FOR UPDATE",
+        [project_id, actor_user_id],
+      );
+      if (!requester.rows[0] || requester.rows[0].role !== "owner") {
+        return {
+          error: "Forbidden Only Owner Can Remove Member From Project",
+        };
+      }
+    }
+    const target = await client.query(
+      "SELECT * FROM project_members WHERE project_id=$1 AND user_id=$2 FOR UPDATE",
       [project_id, target_user_id],
     );
     if (target.rowCount === 0) {
-      await client.query("ROLLBACK");
       return { error: "Forbidden Not Member Of That Project" };
     }
     if (target.rows[0].role === "owner") {
@@ -78,7 +117,6 @@ async function removeMemberWithOwnerProtection(project_id, target_user_id) {
         [project_id],
       );
       if (owners.rows[0].count <= 1) {
-        await client.query("ROLLBACK");
         return { error: "Forbidden Cannot Change The Role Of The Last Owner" };
       }
     }
@@ -86,27 +124,44 @@ async function removeMemberWithOwnerProtection(project_id, target_user_id) {
       "DELETE FROM project_members WHERE project_id=$1 AND user_id=$2 RETURNING *",
       [project_id, target_user_id],
     );
-    await client.query("COMMIT");
+    await securityDatabase.createAuditLog(
+      actor_user_id,
+      action,
+      "project",
+      project_id,
+      metadata,
+      client,
+    );
     return { value: result.rows[0] };
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
-async function changeMemberRoleWithOwnerProtection(project_id, target_user_id, new_role) {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT id FROM projects WHERE id=$1 FOR UPDATE", [project_id]);
-    const target = await client.query(
+async function changeMemberRoleWithOwnerProtection(
+  project_id,
+  target_user_id,
+  new_role,
+  actor_user_id,
+) {
+  return withTransaction(async (client) => {
+    const project = await client.query(
+      "SELECT id FROM projects WHERE id=$1 FOR UPDATE",
+      [project_id],
+    );
+    if (project.rowCount === 0) return { error: "Project Not Exist" };
+    const requester = await client.query(
       "SELECT role FROM project_members WHERE project_id=$1 AND user_id=$2 FOR UPDATE",
+      [project_id, actor_user_id],
+    );
+    if (!requester.rows[0] || requester.rows[0].role !== "owner") {
+      return {
+        error: "Forbidden Only Owner Can Change Role Of Member From Project",
+      };
+    }
+    const target = await client.query(
+      "SELECT * FROM project_members WHERE project_id=$1 AND user_id=$2 FOR UPDATE",
       [project_id, target_user_id],
     );
     if (target.rowCount === 0) {
-      await client.query("ROLLBACK");
       return { error: "Forbidden Not Member Of That Project" };
     }
     if (target.rows[0].role === "owner" && new_role !== "owner") {
@@ -115,30 +170,32 @@ async function changeMemberRoleWithOwnerProtection(project_id, target_user_id, n
         [project_id],
       );
       if (owners.rows[0].count <= 1) {
-        await client.query("ROLLBACK");
         return { error: "Forbidden Cannot Change The Role Of The Last Owner" };
       }
+    }
+    if (target.rows[0].role === new_role) {
+      return { value: target.rows[0] };
     }
     const result = await client.query(
       "UPDATE project_members SET role=$3 WHERE project_id=$1 AND user_id=$2 RETURNING *",
       [project_id, target_user_id, new_role],
     );
-    await client.query("COMMIT");
+    await securityDatabase.createAuditLog(
+      actor_user_id,
+      "project.member.role_change",
+      "project",
+      project_id,
+      { user_id: target_user_id, role: new_role },
+      client,
+    );
     return { value: result.rows[0] };
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 module.exports = {
   addMemberToProject,
-  changeMemberRole,
+  addMemberWithAudit,
   getAllMembersOfProject,
-  removeMemberFromProject,
-  getAllProjectsOfUser,
   getMembership,
   removeMemberWithOwnerProtection,
   changeMemberRoleWithOwnerProtection,
