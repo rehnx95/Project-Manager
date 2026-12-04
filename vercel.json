@@ -1,0 +1,97 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "express",
+      "entrypoint": "app.js"
+    },
+    "client": {
+      "root": "client",
+      "framework": "vite",
+      "rewrites": [
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
+      ]
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/projects(.*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/html.*"
+        }
+      ],
+      "destination": {
+        "service": "client"
+      }
+    },
+    {
+      "source": "/tasks(.*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/html.*"
+        }
+      ],
+      "destination": {
+        "service": "client"
+      }
+    },
+    {
+      "source": "/dashboard(.*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/html.*"
+        }
+      ],
+      "destination": {
+        "service": "client"
+      }
+    },
+    {
+      "source": "/users(.*)",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/projects(.*)",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/tasks(.*)",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/dashboard(.*)",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/database(.*)",
+      "destination": {
+        "service": "app"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "client"
+      }
+    }
+  ]
+}

@@ -154,7 +154,8 @@ The SQL runner can execute arbitrary SQL, so the backend accepts it only from lo
 
 ## Deployment
 
-- Deploy the API with `npm start`; configure database credentials, `JWT_SECRET`, `PORT`, and `CLIENT_URL`.
-- Build and host the website separately with `npm run build`; configure the client host to proxy API requests to the backend.
-- Do not deploy or serve `api-console/` as part of the public website.
-- The raw SQL console endpoints are disabled in production and on Vercel.
+`vercel.json` configures two services in one Vercel project: the Express API (`app`) and the React/Vite website (`client`). Existing API paths (`/users`, `/projects`, `/tasks`, `/dashboard`, and `/database`) route to the API; other paths route to the website. HTML navigation for overlapping project, task, and dashboard paths is served by the client, while API requests continue to reach Express.
+
+Set `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME`, and `JWT_SECRET` in Vercel's project environment settings. Add `DB_SSL_CA` or `DB_SSL_REJECT_UNAUTHORIZED` only if required by the database provider. Do not commit credentials.
+
+The API console in `api-console/` remains a local development tool and is not deployed as a Vercel service. Raw SQL endpoints are disabled in production and on Vercel.
