@@ -3,7 +3,7 @@ const router = express.Router();
 const authenticateToken = require("../middleware/authenticateToken");
 const asyncHandler = require("../utils/asyncHandler");
 const projectMemberControllers = require("../controllers/projectMemberControllers");
-    
+
 router.get(
   "/projects/:project_id/membership",
   authenticateToken,

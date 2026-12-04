@@ -1,6 +1,7 @@
 const commentsDatabase = require("../repository/commentsDatabase");
 const tasksDatabase = require("../repository/tasksDatabase");
 const projectMembersDatabase = require("../repository/projectMembersDatabase");
+const { isProjectOwner } = require("../utils/permissions");
 
 async function createComment(task_id, user_id, new_body) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[commentService] createComment");
@@ -75,7 +76,7 @@ async function deleteAllCommentFromTask(task_id, user_id) {
     task.project_id,
     user_id,
   );
-  if (!membership || membership.role !== "owner") {
+  if (!isProjectOwner(membership)) {
     return {
       success: false,
       error: "Only Owner Can Delete Comment",

@@ -69,7 +69,7 @@ export default function Navbar({ marketing = false }) {
         const raw = data?.error;
         throw new Error(typeof raw === "string" ? raw : raw?.message || "Owner access denied.");
       }
-      window.location.assign("/testing");
+      window.location.assign("/testing.html");
     } catch (error) {
       setTestingError(error.message);
     } finally {

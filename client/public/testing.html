@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <title>API Console</title>
-    <link rel="stylesheet" href="css/testing.css" />
+    <link rel="stylesheet" href="/css/testing.css" />
   </head>
   <body>
     <div class="topbar">
@@ -21,13 +21,16 @@
           <label for="tokenInput">Bearer token</label>
           <input
             id="tokenInput"
-            placeholder="paste token after login…"
+            placeholder="paste token or use Login below…"
             spellcheck="false"
           />
         </div>
       </div>
       <div class="topbar-actions">
-        <div class="status-dot" id="tokenDot" title="No token set"></div>
+        <div class="token-status">
+          <div class="status-dot" id="tokenDot" title="No bearer token set"></div>
+          <span id="tokenStatus" aria-live="polite">No token</span>
+        </div>
         <button class="pill-btn" id="clearTokenBtn">
           <span class="pill-label">Clear </span>token
         </button>
@@ -76,6 +79,6 @@
       <button data-tab="response">Response</button>
     </div>
 
-    <script src="js/testing.js"></script>
+    <script src="/js/testing.js"></script>
   </body>
 </html>

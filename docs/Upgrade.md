@@ -58,7 +58,7 @@ This document records the backend, database, frontend, and operational changes m
 ## Testing console and owner access
 
 - Added `POST /testing/access` to exchange `SECRET_KEY` for a short-lived `testing_access` cookie.
-- Protected `/testing` and `/testing.html` with the HttpOnly owner-access cookie.
+- Moved the console page into `client/`; only its owner-only API endpoints are protected by the HttpOnly owner-access cookie.
 - Removed the need to put the owner key in database-console query parameters.
 - Updated the testing frontend to use the active authentication token and current backend routes.
 

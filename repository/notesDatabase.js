@@ -1,6 +1,6 @@
 const pool = require("../db");
 
-async function createNotes(new_note) {
+async function createNote(new_note) {
   const result = await pool.query(
     "INSERT INTO notes(user_id,title,body) VALUES ($1,$2,$3) RETURNING *",
     [new_note.user_id, new_note.new_title, new_note.new_body],
@@ -44,7 +44,7 @@ async function deleteAllNotes(user_id) {
 }
 
 module.exports = {
-  createNotes,
+  createNote,
   listNotes,
   getOneNote,
   updateNote,

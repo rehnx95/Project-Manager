@@ -1,15 +1,6 @@
 // ---------------------------------------------------------------------
-// Endpoint catalog — mirrors app.js exactly, including its route order
-// (literal /users/profile, /users/projects, /users/comments registered
-// before the dynamic /users/:requested_id routes).
-//
-// This console is served BY the same Express app as the rest of
-// frontend/ (app.use(express.static(path.join(__dirname, "frontend")))),
-// so every request below uses a relative path — exactly like auth.js
-// does with fetch("/users/signup"). Whatever origin loaded this page
-// (localhost while developing, the Render URL once deployed) is
-// automatically where requests go. No base URL to configure or get
-// wrong.
+// Endpoint catalog for the API routes mounted by app.js.
+// Requests use this client origin; Vite proxies them during development.
 // ---------------------------------------------------------------------
 const ENDPOINTS = [
   {
@@ -41,7 +32,7 @@ const ENDPOINTS = [
     method: "POST",
     path: "/users/profile",
     auth: true,
-    body: { name: "Rehan", bio: "Backend dev" },
+    body: { name: "Rehan", bio: "Backend dev", username: "rehan_dev" },
   },
   {
     group: "Users",
@@ -69,11 +60,16 @@ const ENDPOINTS = [
     group: "Users",
     name: "Get my tasks (paginated)",
     method: "GET",
-    path: "/users/tasks",
+    path: "/tasks",
     auth: true,
     query: [
       { name: "page", value: "1" },
       { name: "limit", value: "10" },
+      { name: "search", value: "design" },
+      { name: "priority", value: "high" },
+      { name: "completed", value: "false" },
+      { name: "sort", value: "created_at" },
+      { name: "order", value: "desc" },
     ],
   },
   {
@@ -81,6 +77,13 @@ const ENDPOINTS = [
     name: "Get my comments",
     method: "GET",
     path: "/users/comments",
+    auth: true,
+  },
+  {
+    group: "Dashboard",
+    name: "Get dashboard summary",
+    method: "GET",
+    path: "/dashboard/summary",
     auth: true,
   },
   {
@@ -110,10 +113,10 @@ const ENDPOINTS = [
     group: "Admin",
     name: "Update other user's email(admin)",
     method: "PATCH",
-    path: "/users/:requested_id",
+    path: "/users/:target_id",
     auth: true,
     params: [
-      { name: "requested_id", type: "uuid", placeholder: "your own user id" },
+      { name: "target_id", type: "uuid", placeholder: "target user's id" },
     ],
     body: { email: "new@example.com" },
   },
@@ -128,9 +131,9 @@ const ENDPOINTS = [
     group: "Admin",
     name: "Get user by id (admin)",
     method: "GET",
-    path: "/users/:requested_id",
+    path: "/users/:target_id",
     auth: true,
-    params: [{ name: "requested_id", type: "uuid" }],
+    params: [{ name: "target_id", type: "uuid" }],
   },
   {
     group: "Notes",
@@ -217,6 +220,15 @@ const ENDPOINTS = [
   },
   {
     group: "Projects",
+    name: "Get project activity",
+    method: "GET",
+    path: "/projects/:project_id/activity",
+    auth: true,
+    params: [{ name: "project_id", type: "uuid" }],
+    query: [{ name: "limit", value: "50" }],
+  },
+  {
+    group: "Projects",
     name: "Update project",
     method: "PATCH",
     path: "/projects/:project_id",
@@ -241,6 +253,14 @@ const ENDPOINTS = [
     group: "Project Members",
     name: "Get my membership",
     method: "GET",
+    path: "/projects/:project_id/membership",
+    auth: true,
+    params: [{ name: "project_id", type: "uuid" }],
+  },
+  {
+    group: "Project Members",
+    name: "Leave project",
+    method: "DELETE",
     path: "/projects/:project_id/membership",
     auth: true,
     params: [{ name: "project_id", type: "uuid" }],
@@ -299,7 +319,7 @@ const ENDPOINTS = [
     body: {
       title: "New task",
       priority: "medium",
-      due_date: "2026-09-15T00:00:00.000Z",
+      due_date: "2030-01-15T00:00:00.000Z",
     },
   },
 
@@ -321,7 +341,7 @@ const ENDPOINTS = [
     body: {
       title: "Updated task",
       priority: "high",
-      due_date: "2026-09-20T00:00:00.000Z",
+      due_date: "2030-01-20T00:00:00.000Z",
     },
   },
   {
@@ -446,11 +466,30 @@ const ENDPOINTS = [
   },
 
   {
+    group: "Testing",
+    name: "Exchange owner key for access cookie",
+    method: "POST",
+    path: "/testing/access",
+    auth: false,
+    authDescription:
+      "Requires the owner key in the JSON body and sets a short-lived access cookie.",
+    body: { key: "" },
+  },
+  {
+    group: "Database (owner only)",
+    name: "List saved SQL queries",
+    method: "GET",
+    path: "/database/queries",
+    auth: false,
+    ownerOnly: true,
+  },
+  {
     group: "Database (owner only)",
     name: "Run SQL query",
     method: "POST",
     path: "/database",
-    auth: true, // needs Bearer token now, per your route
+    auth: false,
+    ownerOnly: true,
     rawSqlBody: true,
   },
 ];
@@ -458,7 +497,7 @@ const ENDPOINTS = [
 let activeIndex = null;
 let historyLog = [];
 let searchTerm = "";
-let mobileTab = "request";
+let latestRequestId = 0;
 
 const sidebar = document.getElementById("sidebar");
 const sidebarList = document.getElementById("sidebarList");
@@ -466,6 +505,7 @@ const requestPanel = document.getElementById("requestPanel");
 const responsePanel = document.getElementById("responsePanel");
 const tokenInput = document.getElementById("tokenInput");
 const tokenDot = document.getElementById("tokenDot");
+const tokenStatus = document.getElementById("tokenStatus");
 const scrim = document.getElementById("scrim");
 const menuBtn = document.getElementById("menuBtn");
 const endpointSearch = document.getElementById("endpointSearch");
@@ -475,26 +515,6 @@ const originNote = document.getElementById("originNote");
 // Show where requests are actually going, for sanity — no input needed,
 // it's always wherever this page itself was loaded from.
 originNote.textContent = window.location.origin;
-
-// ---------------------------------------------------------------------
-// Persistence — only the token needs to survive a reload now.
-// ---------------------------------------------------------------------
-function loadPersisted() {
-  try {
-    const savedToken = localStorage.getItem("apiconsole.token");
-    if (savedToken) {
-      tokenInput.value = savedToken;
-      tokenDot.classList.add("on");
-    }
-  } catch (e) {
-    /* storage unavailable, ignore */
-  }
-}
-function persistToken() {
-  try {
-    localStorage.setItem("apiconsole.token", tokenInput.value);
-  } catch (e) {}
-}
 
 // ---------------------------------------------------------------------
 // Sidebar
@@ -548,8 +568,15 @@ function buildSidebar() {
       row.className = "endpoint" + (ep.notWired ? " disabled" : "");
       row.dataset.index = i;
       row.setAttribute("role", "button");
-      row.tabIndex = 0;
+      row.setAttribute("aria-pressed", String(i === activeIndex));
+      row.setAttribute("aria-disabled", String(Boolean(ep.notWired)));
+      row.tabIndex = ep.notWired ? -1 : 0;
+      if (i === activeIndex) row.classList.add("active");
       row.innerHTML = `<span class="method-tag m-${ep.method}">${ep.method}</span><span class="endpoint-name">${escapeHtml(ep.name)}</span>${ep.notWired ? '<span class="not-wired-badge">no route</span>' : ""}`;
+      if (ep.notWired) {
+        sidebarList.appendChild(row);
+        return;
+      }
       row.addEventListener("click", () => {
         selectEndpoint(i);
         closeDrawer();
@@ -572,6 +599,7 @@ function selectEndpoint(i) {
   document.querySelectorAll(".endpoint").forEach((el) => {
     const isActive = Number(el.dataset.index) === i;
     el.classList.toggle("active", isActive);
+    el.setAttribute("aria-pressed", String(isActive));
     if (isActive) el.scrollIntoView({ block: "nearest" });
   });
   renderRequestPanel(ENDPOINTS[i]);
@@ -594,7 +622,6 @@ menuBtn.addEventListener("click", () => {
 scrim.addEventListener("click", closeDrawer);
 
 function setMobileTab(tab) {
-  mobileTab = tab;
   requestPanel.classList.toggle("mobile-active", tab === "request");
   responsePanel.classList.toggle("mobile-active", tab === "response");
   document.querySelectorAll(".mobile-tabs button").forEach((b) => {
@@ -615,7 +642,7 @@ function renderRequestPanel(ep) {
       <span class="method-tag m-${ep.method}">${ep.method}</span>
       <span class="req-path">${escapeHtml(ep.path)}</span>
     </div>
-    <p class="req-desc">${ep.auth ? "Requires <code>Authorization: Bearer &lt;token&gt;</code>." : "No auth required."}</p>
+    <p class="req-desc">${escapeHtml(ep.authDescription || (ep.auth ? "Requires Authorization: Bearer <token>." : ep.ownerOnly ? "Requires the owner-access cookie; no bearer token is needed." : "No auth required."))}</p>
   `;
 
   if (ep.notWired) {
@@ -664,8 +691,33 @@ function renderRequestPanel(ep) {
   `;
   } else if (ep.body) {
     const savedBody = savedFields["body"];
+    let bodyValue =
+      savedBody !== undefined
+        ? savedBody
+        : JSON.stringify(ep.body, null, 2);
+    if (
+      ep.method === "POST" &&
+      ep.path === "/users/profile" &&
+      savedBody !== undefined
+    ) {
+      try {
+        const parsedBody = JSON.parse(savedBody);
+        if (
+          parsedBody &&
+          typeof parsedBody === "object" &&
+          !Array.isArray(parsedBody) &&
+          !Object.prototype.hasOwnProperty.call(parsedBody, "username")
+        ) {
+          parsedBody.username = ep.body.username;
+          bodyValue = JSON.stringify(parsedBody, null, 2);
+          saveFieldValue(ep, "body", bodyValue);
+        }
+      } catch {
+        // Keep malformed saved input visible so the user can repair it.
+      }
+    }
     html += `<div class="section-label">Body <button type="button" class="format-btn" id="formatBtn">format</button></div>`;
-    html += `<textarea class="body-editor" id="bodyEditor" spellcheck="false">${escapeHtml(savedBody !== undefined ? savedBody : JSON.stringify(ep.body, null, 2))}</textarea>`;
+    html += `<textarea class="body-editor" id="bodyEditor" spellcheck="false">${escapeHtml(bodyValue)}</textarea>`;
     html += `<div class="json-error" id="jsonError"></div>`;
   } else {
     html += `<div class="section-label">Body (none)</div>`;
@@ -684,9 +736,13 @@ function renderRequestPanel(ep) {
 
   // Persist any param/query/body input as the person types.
   requestPanel.querySelectorAll("[data-param]").forEach((inp) => {
-    inp.addEventListener("input", () =>
-      saveFieldValue(ep, "param:" + inp.dataset.param, inp.value),
-    );
+    inp.addEventListener("input", () => {
+      saveFieldValue(ep, "param:" + inp.dataset.param, inp.value);
+      if (inp.value.trim()) {
+        inp.classList.remove("invalid-field");
+        inp.removeAttribute("aria-invalid");
+      }
+    });
   });
   requestPanel.querySelectorAll("[data-query]").forEach((inp) => {
     inp.addEventListener("input", () =>
@@ -707,21 +763,22 @@ function renderRequestPanel(ep) {
 
     loadBtn.addEventListener("click", async () => {
       errEl.textContent = "";
+      if (window.location.protocol === "file:") {
+        errEl.textContent =
+          "Open /testing.html from the client app's HTTP(S) origin; local file pages cannot send same-origin API requests.";
+        return;
+      }
       loadBtn.disabled = true;
       loadBtn.textContent = "Loading…";
       try {
-        const headers = {};
-        const token = tokenInput.value.trim();
-        if (token) headers["Authorization"] = "Bearer " + token;
-        const res = await fetch(
-          "/database/queries",
-          { headers },
-        );
+        const res = await fetch("/database/queries", {
+          credentials: "same-origin",
+        });
         const data = await res.json();
         if (!res.ok || !data.success) {
-          throw new Error((data && data.error) || "Failed to load queries");
+          throw new Error(responseErrorMessage(data, "Failed to load queries"));
         }
-        loadedQueries = data.value || [];
+        loadedQueries = data.data || [];
         select.innerHTML =
           '<option value="">-- Select a demo query --</option>' +
           loadedQueries
@@ -742,7 +799,9 @@ function renderRequestPanel(ep) {
       if (select.value === "") return;
       const q = loadedQueries[select.value];
       if (q) {
-        document.getElementById("bodyEditor").value = q.query.trim();
+        const editor = document.getElementById("bodyEditor");
+        editor.value = q.query.trim();
+        editor.dispatchEvent(new Event("input", { bubbles: true }));
       }
     });
   }
@@ -829,12 +888,23 @@ function highlightJson(obj) {
 }
 
 // ---------------------------------------------------------------------
-// Sending requests — always relative, always same-origin as this page.
-// Works unmodified on localhost during development and on Render (or
-// anywhere else) once deployed, because it's served by the same
-// Express app that owns the API routes.
+// Send requests through the client origin so its proxy can forward them.
 // ---------------------------------------------------------------------
 async function sendRequest(ep) {
+  const requestId = ++latestRequestId;
+  if (window.location.protocol === "file:") {
+    renderResponse({
+      error: true,
+      status: null,
+      statusText: "Open the console through the app",
+      body: "This console is opened as a local file. Open /testing.html from the client app so requests and the owner-access cookie use the correct origin.",
+      ms: 0,
+      method: ep.method,
+      path: ep.path,
+    });
+    setMobileTab("response");
+    return;
+  }
   let path = ep.path;
   let missingParam = false;
 
@@ -844,7 +914,13 @@ async function sendRequest(ep) {
       const val = el ? el.value.trim() : "";
       if (!val) {
         missingParam = true;
-        if (el) el.style.borderColor = "var(--err)";
+        if (el) {
+          el.classList.add("invalid-field");
+          el.setAttribute("aria-invalid", "true");
+        }
+      } else if (el) {
+        el.classList.remove("invalid-field");
+        el.removeAttribute("aria-invalid");
       }
       path = path.replace(
         `:${p.name}`,
@@ -880,6 +956,7 @@ async function sendRequest(ep) {
   }
 
   const url = path + query; // relative — resolves against window.location.origin automatically
+  const requestSnapshot = captureRequestSnapshot(ep);
 
   const headers = { "Content-Type": "application/json" };
   const token = tokenInput.value.trim();
@@ -930,7 +1007,7 @@ async function sendRequest(ep) {
     sendBtn.disabled = true;
     sendBtn.textContent = "Sending…";
   }
-  renderPending();
+  renderPending(ep.method, url);
   setMobileTab("response");
 
   const started = performance.now();
@@ -939,11 +1016,12 @@ async function sendRequest(ep) {
       method: ep.method,
       headers,
       body: ep.method !== "GET" && bodyStr !== undefined ? bodyStr : undefined,
+      credentials: "same-origin",
     });
     const ms = Math.round(performance.now() - started);
     const text = await res.text();
     let parsedBody = text;
-    let contentType = res.headers.get("content-type") || "";
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
     if (contentType.includes("application/json") && text) {
       try {
         parsedBody = JSON.parse(text);
@@ -958,10 +1036,12 @@ async function sendRequest(ep) {
       body: parsedBody,
       ms,
       method: ep.method,
-      path,
+      path: url,
     };
-    renderResponse(result);
-    logHistory(result);
+    if (requestId === latestRequestId) {
+      logHistory(result, requestSnapshot);
+      renderResponse(result);
+    }
   } catch (err) {
     const ms = Math.round(performance.now() - started);
     const result = {
@@ -971,15 +1051,16 @@ async function sendRequest(ep) {
       body: err.message,
       ms,
       method: ep.method,
-      path,
+      path: url,
     };
-    renderResponse(result);
-    logHistory(result);
+    if (requestId === latestRequestId) {
+      logHistory(result, requestSnapshot);
+      renderResponse(result);
+    }
   } finally {
-    const btn = document.getElementById("sendBtn");
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = "Send request";
+    if (sendBtn && sendBtn.isConnected) {
+      sendBtn.disabled = false;
+      sendBtn.textContent = "Send request";
     }
   }
 }
@@ -988,16 +1069,25 @@ function cssEscape(str) {
   return String(str).replace(/(["\\])/g, "\\$1");
 }
 
+function responseErrorMessage(data, fallback) {
+  const message = data?.error?.message;
+  return typeof message === "string" && message ? message : fallback;
+}
+
 function statusClass(status, isError) {
   if (isError || status === null) return "status-err";
-  if (status >= 200 && status < 300) return "status-2xx";
+  if (status >= 200 && status < 400) return "status-2xx";
   if (status >= 400 && status < 500) return "status-4xx";
   return "status-5xx";
 }
 
-function renderPending() {
+function renderPending(method, path) {
   responsePanel.innerHTML = `
     <div class="section-label">Response</div>
+    <div class="response-request">
+      <span class="method-tag m-${escapeHtml(method)}">${escapeHtml(method)}</span>
+      <code>${escapeHtml(path)}</code>
+    </div>
     <div class="resp-meta">
       <span class="status-badge status-pending">…</span>
     </div>
@@ -1025,8 +1115,12 @@ function renderResponse(result) {
 
   responsePanel.innerHTML = `
     <div class="section-label">Response</div>
+    <div class="response-request">
+      <span class="method-tag m-${escapeHtml(result.method)}">${escapeHtml(result.method)}</span>
+      <code>${escapeHtml(result.path)}</code>
+    </div>
     <div class="resp-meta">
-      <span class="status-badge ${cls}">${label} ${result.statusText || ""}</span>
+      <span class="status-badge ${cls}">${escapeHtml(label)} ${escapeHtml(result.statusText || "")}</span>
       <span class="timing">${result.ms}ms</span>
       <button class="copy-btn" id="copyRespBtn">Copy</button>
     </div>
@@ -1066,32 +1160,78 @@ function copyToClipboard(text, btn) {
       btn.classList.remove("copied");
     }, 1200);
   };
+  const failed = () => {
+    const original = btn.textContent;
+    btn.textContent = "Copy failed";
+    setTimeout(() => {
+      btn.textContent = original;
+    }, 1200);
+  };
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard
       .writeText(text)
       .then(done)
-      .catch(() => fallbackCopy(text, done));
+      .catch(() => fallbackCopy(text, done, failed));
   } else {
-    fallbackCopy(text, done);
+    fallbackCopy(text, done, failed);
   }
 }
-function fallbackCopy(text, done) {
+function fallbackCopy(text, done, failed) {
   const ta = document.createElement("textarea");
   ta.value = text;
   ta.style.position = "fixed";
   ta.style.opacity = "0";
   document.body.appendChild(ta);
   ta.select();
+  let copied = false;
   try {
-    document.execCommand("copy");
-    done();
+    copied = document.execCommand("copy");
   } catch (e) {}
-  document.body.removeChild(ta);
+  ta.remove();
+  (copied ? done : failed)();
 }
 
-function logHistory(result) {
-  historyLog.unshift(result);
+function captureRequestSnapshot(ep) {
+  const fields = {};
+  requestPanel.querySelectorAll("[data-param]").forEach((input) => {
+    fields["param:" + input.dataset.param] = input.value;
+  });
+  requestPanel.querySelectorAll("[data-query]").forEach((input) => {
+    fields["query:" + input.dataset.query] = input.value;
+  });
+  const editor = document.getElementById("bodyEditor");
+  if (editor) fields.body = editor.value;
+  return { endpoint: ep.method + " " + ep.path, fields };
+}
+
+function logHistory(result, requestSnapshot) {
+  historyLog.unshift({ ...result, requestSnapshot });
   if (historyLog.length > 25) historyLog.pop();
+}
+
+function loadHistoryRequest(index) {
+  const result = historyLog[index];
+  if (!result || !result.requestSnapshot) return;
+
+  const endpointIndex = ENDPOINTS.findIndex(
+    (ep) =>
+      ep.method + " " + ep.path === result.requestSnapshot.endpoint,
+  );
+  if (endpointIndex === -1) return;
+  selectEndpoint(endpointIndex);
+
+  Object.entries(result.requestSnapshot.fields).forEach(([key, value]) => {
+    const [kind, name] = key.split(":");
+    const input =
+      kind === "body"
+        ? document.getElementById("bodyEditor")
+        : requestPanel.querySelector(
+            `[data-${kind}="${cssEscape(name)}"]`,
+          );
+    if (!input) return;
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 }
 
 function renderHistoryList() {
@@ -1106,20 +1246,28 @@ function renderHistoryList() {
   list.innerHTML = historyLog
     .map((h, idx) => {
       const ok = !h.error && h.status >= 200 && h.status < 400;
-      return `<div class="history-item" data-hist-index="${idx}">
-      <span class="hist-status ${ok ? "ok" : "bad"}">${h.error ? "ERR" : h.status}</span>
-      <span>${escapeHtml(h.method)}</span>
-      <span class="hist-path">${escapeHtml(h.path)}</span>
-      <span style="margin-left:auto;flex-shrink:0;">${h.ms}ms</span>
+      return `<div class="history-item">
+      <button type="button" class="history-open" data-hist-index="${idx}" aria-label="View response for ${escapeHtml(h.method)} ${escapeHtml(h.path)}">
+        <span class="hist-status ${ok ? "ok" : "bad"}">${h.error ? "ERR" : h.status}</span>
+        <span>${escapeHtml(h.method)}</span>
+        <span class="hist-path">${escapeHtml(h.path)}</span>
+        <span class="hist-timing">${h.ms}ms</span>
+      </button>
+      <button type="button" class="history-load" data-hist-index="${idx}" aria-label="Load ${escapeHtml(h.method)} ${escapeHtml(h.path)} into the request editor" title="Load into editor; review before sending">Load</button>
     </div>`;
     })
     .join("");
-  list.querySelectorAll(".history-item").forEach((el) => {
+  list.querySelectorAll(".history-open").forEach((el) => {
     el.addEventListener("click", () => {
       const idx = Number(el.dataset.histIndex);
       renderResponse(historyLog[idx]);
       setMobileTab("response");
     });
+  });
+  list.querySelectorAll(".history-load").forEach((el) => {
+    el.addEventListener("click", () =>
+      loadHistoryRequest(Number(el.dataset.histIndex)),
+    );
   });
 }
 
@@ -1135,19 +1283,26 @@ endpointSearch.addEventListener("input", (e) => {
 // Token
 // ---------------------------------------------------------------------
 tokenInput.addEventListener("input", () => {
-  tokenDot.classList.toggle("on", tokenInput.value.trim().length > 0);
+  updateTokenStatus();
   persistToken();
 });
 document.getElementById("clearTokenBtn").addEventListener("click", () => {
   tokenInput.value = "";
-  tokenDot.classList.remove("on");
+  updateTokenStatus();
   persistToken();
 });
 
+function updateTokenStatus() {
+  const hasToken = tokenInput.value.trim().length > 0;
+  tokenDot.classList.toggle("on", hasToken);
+  tokenDot.title = hasToken ? "Bearer token ready" : "No bearer token set";
+  tokenStatus.textContent = hasToken ? "Token ready" : "No token";
+}
+
 function tryAutoFillToken(body) {
-  if (body && typeof body === "object" && typeof body.token === "string") {
-    tokenInput.value = body.token;
-    tokenDot.classList.add("on");
+  if (body && typeof body.data?.token === "string") {
+    tokenInput.value = body.data.token;
+    updateTokenStatus();
     persistToken();
   }
 }
@@ -1163,8 +1318,9 @@ renderResponse = function (result) {
 document.addEventListener("keydown", (e) => {
   if (
     e.key === "/" &&
-    document.activeElement.tagName !== "INPUT" &&
-    document.activeElement.tagName !== "TEXTAREA"
+    !["INPUT", "TEXTAREA", "SELECT"].includes(
+      document.activeElement.tagName,
+    )
   ) {
     e.preventDefault();
     if (window.innerWidth <= 980) openDrawer();
@@ -1180,13 +1336,11 @@ document.addEventListener("keydown", (e) => {
 function loadPersisted() {
   try {
     const savedToken = localStorage.getItem("apiconsole.token");
-    if (savedToken) {
-      tokenInput.value = savedToken;
-      tokenDot.classList.add("on");
-    }
+    if (savedToken) tokenInput.value = savedToken;
   } catch (e) {
     /* storage unavailable, ignore */
   }
+  updateTokenStatus();
 }
 function persistToken() {
   try {
@@ -1214,7 +1368,10 @@ function loadPersistedEndpointIndex() {
       if (idx !== -1) return idx;
     }
   } catch (e) {}
-  return 0;
+  const safeDefault = ENDPOINTS.findIndex(
+    (ep) => ep.method === "GET" && !ep.notWired,
+  );
+  return safeDefault === -1 ? 0 : safeDefault;
 }
 
 // ---------------------------------------------------------------------

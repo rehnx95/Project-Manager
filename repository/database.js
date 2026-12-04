@@ -9,11 +9,15 @@ async function showDatabase(sqlQuery) {
     text: sqlQuery,
     statement_timeout: 5000,
   });
-  return {
-    rows: result.rows,
-    rowCount: result.rowCount,
-    command: result.command,
-  };
+  const results = Array.isArray(result) ? result : [result];
+  const formattedResults = results.map((item) => ({
+    rows: item.rows || [],
+    rowCount: item.rowCount,
+    command: item.command,
+  }));
+  return formattedResults.length === 1
+    ? formattedResults[0]
+    : { results: formattedResults };
 }
 
 async function listDemoQueries() {
@@ -21,7 +25,7 @@ async function listDemoQueries() {
     new Date().toLocaleTimeString("en-GB"),
     "[showDatabase] listDemoQueries",
   );
-  const result = await pool.query("SELECT * FROM queries");
+  const result = await pool.query("SELECT * FROM queries ORDER BY id ASC");
   return result.rows;
 }
 

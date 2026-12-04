@@ -1,12 +1,12 @@
 const notesDatabase = require("../repository/notesDatabase");
 
-async function createNotes(user_id, new_title, new_body) {
+async function createNote(user_id, new_title, new_body) {
   const new_note = {
     new_title,
     new_body,
     user_id,
   };
-  const result = await notesDatabase.createNotes(new_note);
+  const result = await notesDatabase.createNote(new_note);
   return { success: true, value: result };
 }
 
@@ -56,7 +56,7 @@ async function deleteAllNotes(user_id) {
 }
 
 module.exports = {
-  createNotes,
+  createNote,
   listNotes,
   getOneNote,
   updateNote,

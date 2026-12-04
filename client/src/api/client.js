@@ -24,9 +24,10 @@ export function decodeToken(token) {
 }
 
 function messageFromError(raw, status) {
-  if (Array.isArray(raw)) return raw.join(", ");
-  if (raw && typeof raw === "object") return raw.message || "Request failed";
-  return raw || `Request failed (${status})`;
+  if (raw && typeof raw === "object" && typeof raw.message === "string") {
+    return raw.message;
+  }
+  return `Request failed (${status})`;
 }
 
 export async function request(path, { method = "GET", body, headers = {}, ...options } = {}) {
@@ -55,24 +56,30 @@ export async function request(path, { method = "GET", body, headers = {}, ...opt
     }
     throw new Error("Your session expired. Please sign in again.");
   }
+  if (response.status === 204) return null;
   let data = null;
-  if (response.status !== 204) {
-    try {
-      data = await response.json();
-    } catch {
-      if (response.ok) throw new Error("The server returned an invalid response.");
-    }
+  try {
+    data = await response.json();
+  } catch {
+    if (response.ok) throw new Error("The server returned an invalid response.");
   }
   if (!response.ok) {
     const raw = data?.error;
     const error = new Error(messageFromError(raw, response.status));
     error.status = response.status;
-    error.fields = raw && typeof raw === "object" ? raw.fields : undefined;
+    error.code = raw && typeof raw === "object" ? raw.code : undefined;
+    error.details = raw && typeof raw === "object" ? raw.details : undefined;
     error.response = data;
     throw error;
   }
-  if (data && (Object.prototype.hasOwnProperty.call(data, "token") || Object.prototype.hasOwnProperty.call(data, "total_pages"))) return data;
-  return data?.value ?? data?.data ?? data;
+  if (
+    !data ||
+    data.success !== true ||
+    !Object.prototype.hasOwnProperty.call(data, "data")
+  ) {
+    throw new Error("The server returned an invalid response.");
+  }
+  return data.data;
 }
 
 const queryString = (params = {}) => {

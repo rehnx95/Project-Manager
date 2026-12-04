@@ -4,7 +4,7 @@ This is the story to tell if someone says "walk me through your project." It fol
 
 The one sentence to lead with:
 
-> "It's a layered REST API — Express on Node, Postgres for storage — with a vanilla JS frontend served from the same origin. Every request flows through auth middleware, into a controller that validates input, a service that enforces business rules, and a repository that's the only layer that touches SQL."
+> "It's a layered REST API — Express on Node, Postgres for storage — with a separate React client. Every API request flows through auth middleware, into a controller that validates input, a service that enforces business rules, and a repository that's the only layer that touches SQL."
 
 Everything below is the detail behind that sentence.
 
@@ -12,19 +12,15 @@ Everything below is the detail behind that sentence.
 
 ## Part 1 — What Happens When the Server Starts
 
-This is `npm start` → `node app.js`. In order:
+`npm start` runs `node server.js`. Startup proceeds in this order:
 
-1. **`require("dotenv").config()`** runs first — loads `.env` into `process.env`. Everything downstream (DB credentials, `JWT_SECRET`) depends on this having already happened.
-2. **Every controller and middleware file gets `require`'d** — `userControllers`, `taskControllers`, `authenticateToken`, etc. Because you're using CommonJS, each `require` runs that file's top-level code *once*, synchronously, and caches the result. This is also the moment `db.js` runs and creates the connection **pool** (not individual connections yet — just the pool object, ready to hand out connections on demand).
-3. **`express()` creates the app**, then middleware gets registered in order with `app.use(...)`:
-   - `cors()` — allow cross-origin requests
-   - `express.json()` — parse JSON request bodies into `req.body`
-   - `express.static(path.join(__dirname, "frontend"))` — serve the entire `frontend/` folder as static files. This is *why* going to `/` in a browser returns `index.html` with no route explicitly written for it.
-4. **Every route gets registered** — each `app.get/post/patch/delete(path, ...middleware, handler)` call just adds an entry to Express's internal routing table. Nothing executes yet — this is just building the map of "if a request matches this method + path, run this chain of functions."
-5. **The 404 handler and error handler get registered last** — deliberately, since Express matches middleware/routes top-to-bottom, and these are meant to be the fallback for anything nothing else matched.
-6. **`app.listen(port, ...)`** — this is the line that actually opens a TCP socket and starts accepting connections. Everything before this point was just *configuration*; nothing could serve a request until this line ran.
+1. `server.js` requires `app.js`. `app.js` loads `.env` before constructing routes and middleware.
+2. `app.js` creates the Express app, configures proxy trust, then registers the API response and JSON parsing middleware.
+3. API routers are collected by `route/index.js`. Express does not register frontend or static-file routes.
+4. The 404 and error handlers are registered last.
+5. `server.js` reads `PORT` (default `9000`) and calls `app.listen()`. Requiring `app.js` by itself only creates and exports the configured app; it does not start a listener.
 
-Say it like this: *"Startup is really just building a routing table and opening the DB pool — no request handling happens until `listen()` is called at the very end."*
+This keeps HTTP startup separate from app configuration and leaves frontend hosting to the client deployment.
 
 ---
 
@@ -40,15 +36,15 @@ This is the entry point a user actually hits first, so it's the natural place to
 4. `asyncHandler` wraps the whole thing in a `Promise.resolve(...).catch(next)` — meaning if anything inside `signup` throws, including a rejected promise from an `await`, it gets forwarded to Express's error-handling middleware instead of crashing the server silently.
 5. Inside `signup`: `signup_schema.safeParse(req.body)` validates and transforms (`.toLowerCase()` on email) in one step. If invalid, respond `400` immediately and stop — the service/repository never get touched.
 6. If valid: `UserService.signup(email, password)` — checks `findByEmail` first (duplicate check), hashes the password with `bcrypt.hash` (never store plaintext), then `usersDatabase.createUsers` runs the actual `INSERT`.
-7. Response bubbles back up: repository returns the new row → service wraps it `{ success: true, value }` → controller sends `res.status(201).json(...)`.
+7. Response bubbles back up: repository returns the new row → service wraps it internally → controller sends the public `{ success: true, data }` JSON response with status `201`.
 8. Frontend: `auth.js`'s `.then` fires, shows a toast, switches to the login tab.
 
 **Login.** Same shape, different destination at the end:
 
 1. `UserService.login` — `findByEmail`, then `bcrypt.compare(password, hash)`. Notice the deliberate detail: if the user doesn't exist, it still runs `bcrypt.compare` against a dummy hash (`"$2b$10$invalidsalt..."`) instead of returning early — this is a timing-attack defense, so "wrong password" and "no such user" take the same amount of time to respond, and an attacker can't use response timing to enumerate valid emails.
 2. If it matches: `jwt.sign({ id, email, role }, JWT_SECRET, { expiresIn: "1h" })` creates the token.
-3. Controller returns `{ success: true, value: "Login Successful", token }`.
-4. Frontend: `setToken(data.token)` stores it in `localStorage`, then redirects to `dashboard.html`.
+3. Controller returns `{ success: true, data: { token } }`.
+4. The API client unwraps `data`; the auth context stores its token in `localStorage` and updates the signed-in state.
 
 Say it like this: *"Signup and login share the same shape — validate, hit the service, hit the repository — but login's whole job is really just password comparison and issuing a signed token if it matches. Nothing in the token is encrypted, just signed, so the client can decode its own payload — that's how `currentUser()` on the frontend reads the role without another API call."*
 

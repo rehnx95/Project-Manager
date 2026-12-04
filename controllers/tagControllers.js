@@ -1,31 +1,12 @@
 const tagService = require("../services/tagService");
 const { z } = require("zod");
+const {
+  parsePathParam,
+  sendValidationError,
+} = require("../utils/controllerValidation");
 
 const id_schema = z.coerce.number().int().positive();
 const uuid_schema = z.uuid();
-
-function parseIdParam(req, res, param_name) {
-  console.log(
-    new Date().toLocaleTimeString("en-GB"),
-    "[tagControllers] parseIdParam",
-  );
-  const result = id_schema.safeParse(req.params[param_name]);
-  if (!result.success) {
-    res.status(400).json({ success: false, error: `Invalid ${param_name}` });
-    return null;
-  }
-
-  return result.data;
-}
-
-function parseUUIDParam(req, res, param_name) {
-  const result = uuid_schema.safeParse(req.params[param_name]);
-  if (!result.success) {
-    res.status(400).json({ success: false, error: `Invalid ${param_name}` });
-    return null;
-  }
-  return result.data;
-}
 
 const tag_schema = z.object({
   tag_name: z.string().min(1, "Tag Name Is Required"),
@@ -42,7 +23,7 @@ function handleServiceError(res, error) {
       error,
     });
   }
-  if (error.startsWith("Forbidden")) {
+  if (typeof error === "string" && error.startsWith("Forbidden")) {
     return res.status(403).json({
       success: false,
       error,
@@ -63,20 +44,15 @@ async function createTag(req, res) {
     "[tagControllers] createTag",
   );
   const result = tag_schema.safeParse(req.body);
-  if (!result.success) {
-    return res.status(400).json({
-      success: false,
-      error: result.error.issues[0].message,
-    });
-  }
-  const project_id = parseUUIDParam(req, res, "project_id");
+  if (!result.success) return sendValidationError(res, result);
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
   const { tag_name } = result.data;
   const outcome = await tagService.createTag(project_id, tag_name, req.user.id);
   if (outcome.success === false) return handleServiceError(res, outcome.error);
   res.status(201).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
@@ -85,11 +61,11 @@ async function getAllTags(req, res) {
     new Date().toLocaleTimeString("en-GB"),
     "[tagControllers] getAllTags",
   );
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
   const outcome = await tagService.getAllTags(project_id, req.user.id);
   if (outcome.success === false) return handleServiceError(res, outcome.error);
-  res.status(200).json({ success: true, value: outcome.value });
+  res.status(200).json({ success: true, data: outcome.value });
 }
 
 async function addTagToTask(req, res) {
@@ -97,15 +73,17 @@ async function addTagToTask(req, res) {
     new Date().toLocaleTimeString("en-GB"),
     "[tagControllers] addTagToTask",
   );
-  const task_id = parseIdParam(req, res, "task_id");
+  const task_id = parsePathParam(req, res, "task_id", id_schema);
   if (task_id === null) return;
-  const tag_id = parseIdParam(req, res, "tag_id");
+  const tag_id = parsePathParam(req, res, "tag_id", id_schema);
   if (tag_id === null) return;
   const outcome = await tagService.addTagToTask(task_id, tag_id, req.user.id);
   if (outcome.success === false) {
     return handleServiceError(res, outcome.error);
   }
-  res.status(200).json({ success: true, value: outcome.value });
+  return res
+    .status(outcome.created ? 201 : 200)
+    .json({ success: true, data: outcome.value });
 }
 
 async function getTaskTags(req, res) {
@@ -113,13 +91,13 @@ async function getTaskTags(req, res) {
     new Date().toLocaleTimeString("en-GB"),
     "[tagControllers] getTaskTags",
   );
-  const task_id = parseIdParam(req, res, "task_id");
+  const task_id = parsePathParam(req, res, "task_id", id_schema);
   if (task_id === null) return;
   const outcome = await tagService.getTaskTags(task_id, req.user.id);
   if (outcome.success === false) {
     return handleServiceError(res, outcome.error);
   }
-  res.status(200).json({ success: true, value: outcome.value });
+  res.status(200).json({ success: true, data: outcome.value });
 }
 
 async function removeTagFromTask(req, res) {
@@ -127,9 +105,9 @@ async function removeTagFromTask(req, res) {
     new Date().toLocaleTimeString("en-GB"),
     "[tagControllers] removeTagFromTask",
   );
-  const task_id = parseIdParam(req, res, "task_id");
+  const task_id = parsePathParam(req, res, "task_id", id_schema);
   if (task_id === null) return;
-  const tag_id = parseIdParam(req, res, "tag_id");
+  const tag_id = parsePathParam(req, res, "tag_id", id_schema);
   if (tag_id === null) return;
   const outcome = await tagService.removeTagFromTask(
     task_id,

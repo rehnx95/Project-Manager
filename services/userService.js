@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const usersDatabase = require("../repository/usersDatabase");
 const securityDatabase = require("../repository/securityDatabase");
 const { isUniqueViolation } = require("../utils/databaseErrors");
+const { canModifyAnotherAdmin } = require("../utils/permissions");
 
 async function signup(email, password) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[userService] signup");
@@ -116,7 +117,12 @@ async function updateOtherEmail(
   if (!user) {
     return { success: false, error: "User Not Exist" };
   }
-  if (user && user.role === "admin" && target_id !== requested_id) {
+  if (
+    !canModifyAnotherAdmin(
+      { id: requested_id, role: requested_role },
+      { id: target_id, role: user.role },
+    )
+  ) {
     return { success: false, error: "Forbidden Cannot Modify Another Admin" };
   }
   let updated_user;
@@ -148,7 +154,7 @@ async function updateOtherEmail(
 }
 
 async function getUserById(id) {
-  console.log(new Date().toLocaleTimeString("en-GB"), "[userService] getUser");
+  console.log(new Date().toLocaleTimeString("en-GB"), "[userService] getUserById");
   const user = await usersDatabase.getUserById(id);
   if (!user) {
     return { success: false, error: "User Not Exist" };

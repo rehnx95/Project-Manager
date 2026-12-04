@@ -1,27 +1,21 @@
 const projectMemberService = require("../services/projectMemberService");
 const { z } = require("zod");
+const {
+  parsePathParam,
+  sendValidationError,
+} = require("../utils/controllerValidation");
 
 const role_schema = z.object({
   role: z.enum(["owner", "member"], {
-    errorMap: () => ({ message: "Role must be either 'owner' or 'member'" }),
+    message: "Role must be either 'owner' or 'member'",
   }),
 });
 
 const uuid_schema = z.uuid();
 
-function parseUUIDParam(req, res, param_name) {
-  console.log(new Date().toLocaleTimeString("en-GB"), "[projectMemberControllers] parseUUIDParam");
-  const result = uuid_schema.safeParse(req.params[param_name]);
-  if (!result.success) {
-    res.status(400).json({ success: false, error: `Invalid ${param_name}` });
-    return null;
-  }
-  return result.data;
-}
-
 function handleServiceError(res, error) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectMemberControllers] handleServiceError");
-  if (error.startsWith("Forbidden")) {
+  if (typeof error === "string" && error.startsWith("Forbidden")) {
     return res.status(403).json({ success: false, error });
   }
   if (error === "Project Not Exist" || error === "User Not Exist") {
@@ -36,7 +30,7 @@ function handleServiceError(res, error) {
 
 async function getMembership(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectMemberControllers] getMembership");
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
 
   const outcome = await projectMemberService.getMembership(
@@ -48,23 +42,18 @@ async function getMembership(req, res) {
   }
   res.status(200).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
 async function addMemberToProject(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectMemberControllers] addMemberToProject");
   const result = role_schema.safeParse(req.body);
-  if (!result.success) {
-    return res.status(400).json({
-      success: false,
-      error: result.error.issues[0].message,
-    });
-  }
+  if (!result.success) return sendValidationError(res, result);
 
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
-  const target_user_id = parseUUIDParam(req, res, "target_user_id");
+  const target_user_id = parsePathParam(req, res, "target_user_id", uuid_schema);
   if (target_user_id === null) return;
 
   const requesting_user_id = req.user.id;
@@ -81,13 +70,13 @@ async function addMemberToProject(req, res) {
   }
   res.status(201).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
 async function getAllMembersOfProject(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectMemberControllers] getAllMembersOfProject");
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
 
   const outcome = await projectMemberService.getAllMembersOfProject(
@@ -100,16 +89,16 @@ async function getAllMembersOfProject(req, res) {
   }
   res.status(200).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
 async function removeMemberFromProject(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectMemberControllers] removeMemberFromProject");
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
 
-  const target_user_id = parseUUIDParam(req, res, "target_user_id");
+  const target_user_id = parsePathParam(req, res, "target_user_id", uuid_schema);
   if (target_user_id === null) return;
 
   const requesting_user_id = req.user.id;
@@ -127,7 +116,7 @@ async function removeMemberFromProject(req, res) {
 }
 
 async function leaveProject(req, res) {
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
   const outcome = await projectMemberService.leaveProject(
     project_id,
@@ -142,17 +131,12 @@ async function leaveProject(req, res) {
 async function changeMemberRole(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectMemberControllers] changeMemberRole");
   const result = role_schema.safeParse(req.body);
-  if (!result.success) {
-    return res.status(400).json({
-      success: false,
-      error: result.error.issues[0].message,
-    });
-  }
+  if (!result.success) return sendValidationError(res, result);
 
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
 
-  const target_user_id = parseUUIDParam(req, res, "target_user_id");
+  const target_user_id = parsePathParam(req, res, "target_user_id", uuid_schema);
   if (target_user_id === null) return;
 
   const requesting_user_id = req.user.id;
@@ -170,7 +154,7 @@ async function changeMemberRole(req, res) {
   }
   res.status(200).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 

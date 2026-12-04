@@ -1,11 +1,12 @@
 const tagsDatabase = require("../repository/tagsDatabase");
 const tasksDatabase = require("../repository/tasksDatabase");
 const projectMembersDatabase = require("../repository/projectMembersDatabase");
+const { isProjectOwner } = require("../utils/permissions");
 
 async function createTag(project_id, tag_name, user_id) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[tagService] createTag");
   const membership = await projectMembersDatabase.getMembership(project_id, user_id);
-  if (!membership || membership.role !== "owner") {
+  if (!isProjectOwner(membership)) {
     return { success: false, error: "Forbidden Only Owner Can Create Tags" };
   }
   const result = await tagsDatabase.createTag(project_id, tag_name);
@@ -45,7 +46,7 @@ async function addTagToTask(task_id, tag_id, user_id) {
   }
 
   const result = await tagsDatabase.addTagToTask(task_id, tag_id);
-  return { success: true, value: result };
+  return { success: true, ...result };
 }
 
 async function getTaskTags(task_id, user_id) {

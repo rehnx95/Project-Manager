@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   canEditTask,
-  canRemoveMember,
+  isProjectOwner,
   canModifyAnotherAdmin,
 } = require("../utils/permissions");
 
@@ -15,17 +15,35 @@ test("task creators, owners, and assignees can edit tasks", () => {
 });
 
 test("only owners can manage project membership", () => {
-  assert.equal(canRemoveMember({ role: "owner" }), true);
-  assert.equal(canRemoveMember({ role: "member" }), false);
+  assert.equal(isProjectOwner({ role: "owner" }), true);
+  assert.equal(isProjectOwner({ role: "member" }), false);
 });
 
 test("admin cannot modify another admin", () => {
   assert.equal(
-    canModifyAnotherAdmin({ role: "admin" }, { role: "user" }),
+    canModifyAnotherAdmin(
+      { id: "admin-1", role: "admin" },
+      { id: "user-1", role: "user" },
+    ),
     true,
   );
   assert.equal(
-    canModifyAnotherAdmin({ role: "admin" }, { role: "admin" }),
+    canModifyAnotherAdmin(
+      { id: "admin-1", role: "admin" },
+      { id: "admin-2", role: "admin" },
+    ),
+    false,
+  );
+  assert.equal(
+    canModifyAnotherAdmin(
+      { id: "admin-1", role: "admin" },
+      { id: "admin-1", role: "admin" },
+    ),
+    true,
+  );
+  assert.equal(canModifyAnotherAdmin({ role: "admin" }, { role: "admin" }), false);
+  assert.equal(
+    canModifyAnotherAdmin({ id: "user-1", role: "user" }, { id: "user-2", role: "user" }),
     false,
   );
 });

@@ -23,7 +23,7 @@ export default defineConfig({
       "/tasks": { target: "http://localhost:9000", bypass: spaNavigation },
       "/dashboard": { target: "http://localhost:9000", bypass: spaNavigation },
       "/database": "http://localhost:9000",
-      "/testing": "http://localhost:9000",
+      "/testing/access": "http://localhost:9000",
     },
   },
 });

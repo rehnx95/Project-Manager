@@ -1,5 +1,6 @@
 const projectsDatabase = require("../repository/projectsDatabase");
 const projectMembersDatabase = require("../repository/projectMembersDatabase");
+const { canEditTask, isProjectOwner } = require("../utils/permissions");
 
 async function createProject(
   user_id,
@@ -39,9 +40,9 @@ async function getOneProject(user_id, project_id) {
       ...project,
       permissions: {
         role: membership.role,
-        can_edit: membership.role === "owner",
-        can_delete: membership.role === "owner",
-        can_manage_members: membership.role === "owner",
+        can_edit: isProjectOwner(membership),
+        can_delete: isProjectOwner(membership),
+        can_manage_members: isProjectOwner(membership),
       },
     },
   };
@@ -69,9 +70,9 @@ async function getProjectsInvolvedIn(user_id) {
       ...project,
       permissions: {
         role,
-        can_edit: role === "owner",
-        can_delete: role === "owner",
-        can_manage_members: role === "owner",
+        can_edit: isProjectOwner({ role }),
+        can_delete: isProjectOwner({ role }),
+        can_manage_members: isProjectOwner({ role }),
       },
     })),
   };
@@ -93,16 +94,22 @@ async function getTaskByProject(user_id, project_id) {
   }
 
   const tasks = await projectsDatabase.getTasksByProjectForUser(project_id, user_id);
-  const value = tasks.map(({ is_assignee, ...task }) => ({
-    ...task,
-    permissions: {
-      can_edit: membership.role === "owner" || task.user_id === user_id ||
-        is_assignee,
-      can_complete: membership.role === "owner" || task.user_id === user_id ||
-        is_assignee,
-      can_delete: membership.role === "owner",
-    },
-  }));
+  const value = tasks.map(({ is_assignee, ...task }) => {
+    const canEdit = canEditTask(
+      user_id,
+      task,
+      membership,
+      is_assignee,
+    );
+    return {
+      ...task,
+      permissions: {
+        can_edit: canEdit,
+        can_complete: canEdit,
+        can_delete: isProjectOwner(membership),
+      },
+    };
+  });
   return { success: true, value };
 }
 
@@ -130,7 +137,7 @@ async function updateProject(
     project_id,
     user_id,
   );
-  if (!membership || membership.role !== "owner") {
+  if (!isProjectOwner(membership)) {
     return { success: false, error: "Forbidden Only Owner Can Update Project" };
   }
   const updated_project = await projectsDatabase.updateProject(
@@ -152,7 +159,7 @@ async function deleteProject(project_id, user_id) {
     project_id,
     user_id,
   );
-  if (!membership || membership.role !== "owner") {
+  if (!isProjectOwner(membership)) {
     return { success: false, error: "Forbidden Only Owner Can Delete Project" };
   }
   const result = await projectsDatabase.deleteProjectWithAudit(

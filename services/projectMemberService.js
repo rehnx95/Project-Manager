@@ -2,6 +2,7 @@ const projectMembersDatabase = require("../repository/projectMembersDatabase");
 const projectsDatabase = require("../repository/projectsDatabase");
 const usersDatabase = require("../repository/usersDatabase");
 const { isUniqueViolation } = require("../utils/databaseErrors");
+const { isProjectOwner } = require("../utils/permissions");
 
 async function getMembership(project_id, user_id) {
   console.log(
@@ -24,9 +25,9 @@ async function getMembership(project_id, user_id) {
     value: {
       ...membership,
       permissions: {
-        is_owner: membership.role === "owner",
-        can_manage_members: membership.role === "owner",
-        can_edit_project: membership.role === "owner",
+        is_owner: isProjectOwner(membership),
+        can_manage_members: isProjectOwner(membership),
+        can_edit_project: isProjectOwner(membership),
       },
     },
   };
@@ -50,7 +51,7 @@ async function addMemberToProject(
     project_id,
     requesting_user_id,
   );
-  if (!requester_membership || requester_membership.role !== "owner") {
+  if (!isProjectOwner(requester_membership)) {
     return {
       success: false,
       error: "Forbidden Only Owner Can Add Member To That Project",
@@ -110,8 +111,8 @@ async function getAllMembersOfProject(user_id, project_id) {
     value: project_members.map((member) => ({
       ...member,
       permissions: {
-        is_owner: member.role === "owner",
-        can_manage_members: member.role === "owner",
+        is_owner: isProjectOwner(member),
+        can_manage_members: isProjectOwner(member),
       },
     })),
   };
@@ -135,7 +136,7 @@ async function removeMemberFromProject(
     project_id,
     requesting_user_id,
   );
-  if (!requester_membership || requester_membership.role !== "owner") {
+  if (!isProjectOwner(requester_membership)) {
     return {
       success: false,
       error: "Forbidden Only Owner Can Remove Member From Project",
@@ -200,7 +201,7 @@ async function changeMemberRole(
     project_id,
     requesting_user_id,
   );
-  if (!requester_membership || requester_membership.role !== "owner") {
+  if (!isProjectOwner(requester_membership)) {
     return {
       success: false,
       error: "Forbidden Only Owner Can Change Role Of Member From Project",

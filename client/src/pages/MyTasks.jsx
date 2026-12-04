@@ -26,8 +26,8 @@ export default function MyTasks() {
   const projects = useFetch(projectsApi.list);
   const [search, setSearch] = useState(query.search);
   const projectNames = new Map((projects.data || []).map((project) => [project.id, project.project_name]));
-  const rows = Array.isArray(tasks.data?.value) ? tasks.data.value : [];
-  const totalPages = tasks.data?.total_pages || 1;
+  const rows = Array.isArray(tasks.data?.items) ? tasks.data.items : [];
+  const totalPages = tasks.data?.pagination?.total_pages || 1;
   const currentPage = Number(query.page) || 1;
 
   useEffect(() => setSearch(query.search), [query.search]);

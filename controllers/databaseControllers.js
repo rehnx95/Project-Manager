@@ -1,10 +1,26 @@
-const { validateHeaderName } = require("node:http");
 const databaseService = require("../services/databaseService");
-const { z, success } = require("zod");
+const { z } = require("zod");
+const { sendValidationError } = require("../utils/controllerValidation");
 
 const sqlQuery_schema = z.object({
   sqlQuery: z.string().min(1, "Enter SQL query"),
 });
+
+function handleDatabaseError(res, error) {
+  const code = error.code || "";
+  const isClientQueryError =
+    /^(22|23|42)/.test(code) || code === "57014";
+  const status = code === "57014" ? 408 : isClientQueryError ? 400 : 500;
+  console.error(
+    new Date().toLocaleTimeString("en-GB"),
+    "[databaseControllers] database console query failed",
+    error.message,
+  );
+  return res.status(status).json({
+    success: false,
+    error: error.message || "Database query failed",
+  });
+}
 
 async function showDatabase(req, res) {
   console.log(
@@ -12,18 +28,18 @@ async function showDatabase(req, res) {
     "[databaseControllers] showDatabase",
   );
   const result = sqlQuery_schema.safeParse(req.body);
-  if (!result.success) {
-    return res.status(400).json({
-      success: false,
-      error: result.error.issues[0].message,
-    });
-  }
+  if (!result.success) return sendValidationError(res, result);
   const { sqlQuery } = result.data;
-  const outcome = await databaseService.showDatabase(sqlQuery);
+  let outcome;
+  try {
+    outcome = await databaseService.showDatabase(sqlQuery);
+  } catch (error) {
+    return handleDatabaseError(res, error);
+  }
   if (outcome.success === false) {
     return res.status(400).json({ success: false, error: outcome.error });
   }
-  return res.status(200).json({ success: true, value: outcome.value });
+  return res.status(200).json({ success: true, data: outcome.value });
 }
 
 async function listDemoQueries(req, res) {
@@ -31,11 +47,13 @@ async function listDemoQueries(req, res) {
     new Date().toLocaleTimeString("en-GB"),
     "[databaseControllers] listDemoQueries",
   );
-  const outcome = await databaseService.listDemoQueries();
-  if (outcome.success === false) {
-    return res.status(404).json({ success: false, error: outcome.error });
+  let outcome;
+  try {
+    outcome = await databaseService.listDemoQueries();
+  } catch (error) {
+    return handleDatabaseError(res, error);
   }
-  return res.status(200).json({ success: true, value: outcome.value });
+  return res.status(200).json({ success: true, data: outcome.value });
 }
 
 module.exports = {

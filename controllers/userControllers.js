@@ -1,20 +1,11 @@
 const { z } = require("zod");
 const UserService = require("../services/userService");
+const {
+  parsePathParam,
+  sendValidationError,
+} = require("../utils/controllerValidation");
 
 const uuid_schema = z.uuid();
-
-function parseUUIDParam(req, res, param_name) {
-  console.log(
-    new Date().toLocaleTimeString("en-GB"),
-    "[userControllers] parseUUIDParam",
-  );
-  const result = uuid_schema.safeParse(req.params[param_name]);
-  if (!result.success) {
-    res.status(400).json({ success: false, error: `Invalid ${param_name}` });
-    return null;
-  }
-  return result.data;
-}
 const signup_schema = z.object({
   email: z.email("Please enter a valid email address").toLowerCase(),
   password: z.string().min(6, "Password must be at least 6 characters"),
@@ -81,10 +72,7 @@ async function signup(req, res) {
     "[userControllers] signup",
   );
   const result = signup_schema.safeParse(req.body);
-  if (!result.success) {
-    const errors = result.error.issues.map((issue) => issue.message);
-    return res.status(400).json({ success: false, error: errors });
-  }
+  if (!result.success) return sendValidationError(res, result);
   const { email, password } = result.data;
   const outcome = await UserService.signup(email, password);
   if (outcome.success === false) {
@@ -92,7 +80,7 @@ async function signup(req, res) {
   }
   res.status(201).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
@@ -102,10 +90,7 @@ async function login(req, res) {
     "[userControllers] login",
   );
   const result = login_schema.safeParse(req.body);
-  if (!result.success) {
-    const errors = result.error.issues.map((issue) => issue.message);
-    return res.status(400).json({ success: false, error: errors });
-  }
+  if (!result.success) return sendValidationError(res, result);
 
   const { email, password } = result.data;
   const outcome = await UserService.login(email, password);
@@ -114,8 +99,7 @@ async function login(req, res) {
   }
   res.status(200).json({
     success: true,
-    value: "Login Successful",
-    token: outcome.value,
+    data: { token: outcome.value },
   });
 }
 
@@ -131,10 +115,7 @@ async function selfUpdateEmail(req, res) {
   );
 
   const result = update_user_schema.safeParse(req.body);
-  if (!result.success) {
-    const errors = result.error.issues.map((issue) => issue.message);
-    return res.status(400).json({ success: false, error: errors });
-  }
+  if (!result.success) return sendValidationError(res, result);
 
   const outcome = await UserService.selfUpdateEmail(
     req.user.id,
@@ -144,23 +125,20 @@ async function selfUpdateEmail(req, res) {
   if (outcome.success === false) {
     return handleServiceError(res, outcome.error);
   }
-  res.status(200).json({ success: true, value: outcome.value });
+  res.status(200).json({ success: true, data: outcome.value });
 }
 
 async function updateOtherEmail(req, res) {
   console.log(
     new Date().toLocaleTimeString("en-GB"),
-    "[userControllers] updateUser",
+    "[userControllers] updateOtherEmail",
   );
 
-  const target_id = parseUUIDParam(req, res, "target_id");
+  const target_id = parsePathParam(req, res, "target_id", uuid_schema);
   if (target_id === null) return;
 
   const result = update_user_schema.safeParse(req.body);
-  if (!result.success) {
-    const errors = result.error.issues.map((issue) => issue.message);
-    return res.status(400).json({ success: false, error: errors });
-  }
+  if (!result.success) return sendValidationError(res, result);
 
   const outcome = await UserService.updateOtherEmail(
     req.user.id,
@@ -172,7 +150,7 @@ async function updateOtherEmail(req, res) {
   if (outcome.success === false) {
     return handleServiceError(res, outcome.error);
   }
-  res.status(200).json({ success: true, value: outcome.value });
+  res.status(200).json({ success: true, data: outcome.value });
 }
 
 async function getUserById(req, res) {
@@ -180,7 +158,7 @@ async function getUserById(req, res) {
     new Date().toLocaleTimeString("en-GB"),
     "[userControllers] getUserById",
   );
-  const target_id = parseUUIDParam(req, res, "target_id");
+  const target_id = parsePathParam(req, res, "target_id", uuid_schema);
   if (target_id === null) return;
 
   // Intentionally no ownership check here: this route is admin-only
@@ -190,7 +168,7 @@ async function getUserById(req, res) {
   if (outcome.success === false) {
     return handleServiceError(res, outcome.error);
   }
-  res.status(200).json({ success: true, value: outcome.value });
+  res.status(200).json({ success: true, data: outcome.value });
 }
 
 async function getAllUsers(req, res) {
@@ -201,7 +179,7 @@ async function getAllUsers(req, res) {
   const outcome = await UserService.getAllUsers();
   res.status(200).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
@@ -223,10 +201,7 @@ async function createProfile(req, res) {
     "[userControllers] createProfile",
   );
   const result = profile_schema.safeParse(req.body);
-  if (!result.success) {
-    const errors = result.error.issues.map((issue) => issue.message);
-    return res.status(400).json({ success: false, error: errors });
-  }
+  if (!result.success) return sendValidationError(res, result);
 
   const outcome = await UserService.createProfile(
     req.user.id,
@@ -237,7 +212,7 @@ async function createProfile(req, res) {
   if (outcome.success === false) {
     return handleServiceError(res, outcome.error);
   }
-  res.status(201).json({ success: true, value: outcome.value });
+  res.status(201).json({ success: true, data: outcome.value });
 }
 
 async function updateProfile(req, res) {
@@ -246,10 +221,7 @@ async function updateProfile(req, res) {
     "[userControllers] updateProfile",
   );
   const result = profile_update_schema.safeParse(req.body);
-  if (!result.success) {
-    const errors = result.error.issues.map((issue) => issue.message);
-    return res.status(400).json({ success: false, error: errors });
-  }
+  if (!result.success) return sendValidationError(res, result);
   const outcome = await UserService.updateProfile(
     req.user.id,
     result.data.name,
@@ -259,7 +231,7 @@ async function updateProfile(req, res) {
   if (outcome.success === false) {
     return handleServiceError(res, outcome.error);
   }
-  res.status(200).json({ success: true, value: outcome.value });
+  res.status(200).json({ success: true, data: outcome.value });
 }
 
 async function getProfile(req, res) {
@@ -271,7 +243,7 @@ async function getProfile(req, res) {
   if (outcome.success === false) {
     return handleServiceError(res, outcome.error);
   }
-  res.status(200).json({ success: true, value: outcome.value });
+  res.status(200).json({ success: true, data: outcome.value });
 }
 
 module.exports = {

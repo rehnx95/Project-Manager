@@ -1,22 +1,26 @@
 function canEditTask(user_id, task, membership, isAssignee) {
   return Boolean(
     membership &&
-      (membership.role === "owner" ||
+      (isProjectOwner(membership) ||
         task.user_id === user_id ||
         isAssignee),
   );
 }
 
-function canRemoveMember(membership) {
+function isProjectOwner(membership) {
   return membership?.role === "owner";
 }
 
 function canModifyAnotherAdmin(requestingUser, targetUser) {
-  return requestingUser?.role === "admin" && targetUser?.role !== "admin";
+  if (requestingUser?.role !== "admin" || !targetUser) return false;
+  if (targetUser.role !== "admin") return true;
+  return requestingUser.id != null &&
+    targetUser.id != null &&
+    requestingUser.id === targetUser.id;
 }
 
 module.exports = {
   canEditTask,
-  canRemoveMember,
+  isProjectOwner,
   canModifyAnotherAdmin,
 };

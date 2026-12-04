@@ -2,17 +2,6 @@ const pool = require("../db");
 const crypto = require("crypto");
 const securityDatabase = require("./securityDatabase");
 const { withTransaction } = require("./transaction");
-// Strips the password hash before logging a user row, so bcrypt hashes
-// never end up in server logs even though they're not plaintext.
-function safeForLog(row) {
-  console.log(
-    new Date().toLocaleTimeString("en-GB"),
-    "[usersDatabase] safeForLog",
-  );
-  if (!row) return row;
-  const { password, ...rest } = row;
-  return rest;
-}
 
 async function createUsers(new_user) {
   console.log(
@@ -215,5 +204,4 @@ module.exports = {
   createProfile,
   updateProfile,
   getProfileByUserId,
-  safeForLog,
 };

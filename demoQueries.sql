@@ -1,6 +1,6 @@
 -- =========================================================
 -- Seed data for the `queries` table — powers the "Load a saved
--- query" dropdown in the /testing SQL console (POST /database).
+-- query" dropdown in the /testing.html client console (POST /database).
 -- only needed if you want that dropdown populated.
 -- =========================================================
 
@@ -18,10 +18,10 @@ JOIN projects p ON p.id = pm.project_id
 ORDER BY u.email;
 $$),
 
-('Demo 2: Each project, its owner, and task stats', $$
+('Demo 2: Each project, its creator, and task stats', $$
 SELECT
     p.project_name,
-    u.email AS owner_email,
+    u.email AS creator_email,
     COUNT(t.id) AS total_tasks,
     COUNT(t.id) FILTER (WHERE t.completed) AS completed_tasks
 FROM projects p
@@ -40,7 +40,8 @@ SELECT
     u.email AS assigned_to
 FROM tasks t
 JOIN projects p ON p.id = t.project_id
-JOIN users u ON u.id = t.user_id
+LEFT JOIN task_assignees ta ON ta.task_id = t.id
+LEFT JOIN users u ON u.id = ta.user_id
 WHERE t.completed = FALSE
 ORDER BY t.due_date;
 $$),
@@ -72,18 +73,18 @@ $$),
 SELECT
     p.project_name,
     p.status,
-    owner.email AS owner_email,
+    creator.email AS creator_email,
     COUNT(DISTINCT pm.user_id) AS member_count,
     COUNT(DISTINCT t.id) AS total_tasks,
     COUNT(DISTINCT t.id) FILTER (WHERE t.completed) AS done_tasks,
     COUNT(DISTINCT c.id) AS total_comments
 FROM projects p
-JOIN users owner ON owner.id = p.user_id
+JOIN users creator ON creator.id = p.user_id
 LEFT JOIN project_members pm ON pm.project_id = p.id
 LEFT JOIN tasks t ON t.project_id = p.id
 LEFT JOIN comments c ON c.task_id = t.id
 WHERE p.project_name = 'Your Project Name Here'
-GROUP BY p.id, p.project_name, p.status, owner.email;
+GROUP BY p.id, p.project_name, p.status, creator.email;
 $$),
 
 ('Demo 7: A user''s whole dashboard across projects', $$
@@ -122,7 +123,8 @@ SELECT
     (NOW() - t.due_date) AS overdue_by
 FROM tasks t
 JOIN projects p ON p.id = t.project_id
-JOIN users u ON u.id = t.user_id
+LEFT JOIN task_assignees ta ON ta.task_id = t.id
+LEFT JOIN users u ON u.id = ta.user_id
 WHERE t.completed = FALSE
   AND t.due_date < NOW()
 ORDER BY t.due_date;
@@ -170,12 +172,12 @@ $$),
 SELECT
     u.email,
     u.role AS system_role,
-    COUNT(p.id) AS owned_projects
+    COUNT(pm.project_id) AS owned_projects
 FROM users u
-JOIN projects p ON p.user_id = u.id
+JOIN project_members pm ON pm.user_id = u.id AND pm.role = 'owner'
 WHERE u.role <> 'admin'
 GROUP BY u.id, u.email, u.role
-HAVING COUNT(p.id) > 0
+HAVING COUNT(pm.project_id) > 0
 ORDER BY owned_projects DESC;
 $$),
 

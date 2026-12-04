@@ -1,10 +1,10 @@
 # Depot — Project & Task Management API
 
-A full-stack project and task management application built with **Node.js**, **Express**, **PostgreSQL**, JWT authentication, and a React single-page frontend. The application combines a practical project workspace with an owner-only API/testing console.
+A full-stack project and task management application built with **Node.js**, **Express**, **PostgreSQL**, JWT authentication, and a React single-page client. Express exposes the API only; the client and its API console are hosted from `client/`.
 
-**Live demo:** https://project-manager-owgl.onrender.com/
+**Live API:** https://project-manager-owgl.onrender.com/
 
-The API and built frontend are served from the same Express application. Vite proxies API requests to Express during local frontend development.
+Vite proxies API requests to Express during local development. In production, host the client separately and route its API requests to the backend.
 
 ---
 
@@ -22,7 +22,7 @@ The API and built frontend are served from the same Express application. Vite pr
 - **Notes** — private, per-user notes with full CRUD (create, list, view, update, delete one, delete all)
 - **Role-based & resource-based authorization** — every mutating route checks both "is logged in" and "is allowed to touch this resource"
 - **Auditability** — security-sensitive changes are recorded in an `audit_logs` table
-- **Built-in API console** (`/testing`, owner-key gated) — a self-contained page for exercising every endpoint without Postman, including a raw SQL query runner with a picker of saved example queries
+- **API console** (`/testing.html`, owner-key gated API access) — search endpoints, format request bodies, capture login tokens automatically, and reload requests from session history; includes a raw SQL runner with saved examples
 
 ---
 
@@ -35,7 +35,7 @@ The API and built frontend are served from the same Express application. Vite pr
 | Auth       | `jsonwebtoken`, `bcrypt`                                     |
 | Validation | `zod`                                                        |
 | Frontend   | React 18, Vite, React Router 6, plain CSS                    |
-| Hosting    | Render.com (web service + managed Postgres)                  |
+| Hosting    | Render.com (API web service + static client + managed Postgres) |
 
 ---
 
@@ -43,7 +43,8 @@ The API and built frontend are served from the same Express application. Vite pr
 
 ```
 .
-├── app.js                          # Express app + all route registration
+├── app.js                          # API-only Express app composition
+├── server.js                       # Starts the HTTP listener
 ├── db.js                           # PostgreSQL pool (pg, with SSL config for Render)
 ├── mydb_p1qi.sql                   # Full schema: tables, enums, indexes, triggers
 ├── demoQueries.sql                 # Optional: seeds the `queries` table (testing console dropdown)
@@ -83,8 +84,10 @@ The API and built frontend are served from the same Express application. Vite pr
 │   └── database.js                 # Executes arbitrary SQL + lists saved `queries` rows
 │
 ├── route/
+│   ├── index.js                    # Mounts the API routers
+│   ├── ownerAccessRoutes.js        # Owner-console access exchange API
 │   ├── commentRoutes.js         # Comment CRUD, nested under /tasks/:task_id/comments
-│   ├── databaseRoutes.js        # Owner-gated raw SQL console endpoints (/database, /database/queries)
+│   ├── databaseRoutes.js        # Owner-gated SQL endpoints (/database, /database/queries)
 │   ├── noteRoutes.js            # Private per-user notes, nested under /users/notes
 │   ├── projectMemberRoutes.js   # Project membership: invite/remove/role-change
 │   ├── projectRoutes.js         # Project CRUD
@@ -98,6 +101,8 @@ The API and built frontend are served from the same Express application. Vite pr
 │   └── authenticateOwner.js        # Short-lived HttpOnly owner-console cookie
 │
 ├── utils/
+│   ├── apiResponse.js               # Standardizes API error responses
+│   ├── controllerValidation.js      # Shared controller path/body validation
 │   ├── asyncHandler.js              # Wraps async route handlers, forwards errors to Express
 │   └── permissions.js               # Shared task, membership, and admin permission predicates
 │
@@ -105,18 +110,17 @@ The API and built frontend are served from the same Express application. Vite pr
 │   └── permissions.test.js           # Permission behavior tests
 │
 ├── client/                         # React 18 + Vite single-page application
+│   ├── public/
+│   │   ├── testing.html            # API console
+│   │   ├── css/testing.css
+│   │   └── js/testing.js
 │   ├── src/api/client.js           # Shared fetch wrapper and grouped endpoint clients
 │   ├── src/context/                # Authentication context
 │   ├── src/hooks/                  # Shared loading/error/refetch hooks
 │   ├── src/components/             # Accessible UI components
 │   ├── src/pages/                  # Landing, auth, dashboard and workspace pages
 │   ├── src/routes/                 # Protected and admin route guards
-│   └── dist/                       # Production build, served by Express (generated)
-│
-└── frontend/                       # Legacy API console only
-    ├── testing.html                # Owner-key gated API console
-    ├── css/testing.css             # Console-only styles
-    └── js/                         # testing.js + testingWindow.js only
+│   └── dist/                       # Production client build (generated)
 ```
 
 The app follows a **controller → service → repository** layering:
@@ -153,7 +157,7 @@ users ──< notes
 - **task_assignees** — many-to-many assignment of project members to tasks
 - **comments** — belongs to a task and a user
 - **notes** — private notes belonging to a single user, `title`, `body`
-- **queries** — `label`, `query` pairs used only by the `/testing` console's SQL query picker (see [`demoQueries.sql`](./demoQueries.sql))
+- **queries** — `label`, `query` pairs used only by the `/testing.html` console's SQL query picker (see [`demoQueries.sql`](./demoQueries.sql))
 - **token_sessions** — active/revoked JWT session identifiers and expiry times
 - **audit_logs** — actor, action, target, metadata, and timestamp for security-relevant changes
 
@@ -195,10 +199,12 @@ All routes are prefixed at the app root. Protected routes require `Authorization
 | **Comments**                          | `POST/GET/DELETE /tasks/:taskId/comments`, `GET /users/comments`, `DELETE /users/comments/:id`                                                                                      |
 | **Notes**                             | `POST/GET/DELETE /users/notes`, `GET/PATCH/DELETE /users/notes/:noteId`                                                                                                             |
 | **Sessions**                          | `POST /users/logout` (revokes the current JWT session)                                                                                                                              |
-| **Owner console access**              | `POST /testing/access` (exchanges `SECRET_KEY` for a short-lived HttpOnly cookie), `GET /testing`                                                                                   |
+| **Owner console access**              | `POST /testing/access` (exchanges `SECRET_KEY` for a short-lived HttpOnly cookie)                                                                                                  |
 | **Database console** (owner-key only) | `POST /database` (run raw SQL), `GET /database/queries` (list saved example queries)                                                                                                |
 
-For the full endpoint catalog with example bodies, run the app locally (or hit the live demo) and open **`/testing`** — a built-in API console that mirrors `app.js` exactly.
+For the full endpoint catalog with example bodies, run the client and open **`/testing.html`** — the API console is a static client asset; its requests are proxied to the backend during development.
+
+JSON endpoints return `{ "success": true, "data": ... }` on success and `{ "success": false, "error": { "code": "...", "message": "...", "details": [...] } }` on failure; `details` is included when validation information is available. `GET /tasks` places its items and pagination metadata inside `data`; `204 No Content` responses have no JSON body.
 
 ---
 
@@ -227,7 +233,7 @@ psql "$DATABASE_URL" -f mydb_p1qi.sql
 
 For an existing database, create a `pg_dump` backup first and apply an incremental migration. Do not run the full schema over production data.
 
-Optionally, seed the demo SQL queries used by the `/testing` console's query picker:
+Optionally, seed the demo SQL queries used by the client's API console:
 
 ```bash
 psql "$DATABASE_URL" -f demoQueries.sql
@@ -246,7 +252,7 @@ DB_NAME=your_db_name
 
 JWT_SECRET=your_jwt_secret
 
-# Optional — gates the /testing console and the /database SQL runner
+# Optional — gates owner access to the console and SQL runner
 SECRET_KEY=your_testing_key
 
 # Optional — trusted CA certificate PEM for remote PostgreSQL TLS
@@ -261,7 +267,7 @@ DB_SSL_CA=-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----
 npm start
 ```
 
-The server listens on `http://localhost:9000` by default (or the configured `PORT`), serving the API and the built frontend from the same origin.
+The API server listens on `http://localhost:9000` by default (or the configured `PORT`). It serves API routes only.
 
 ---
 
@@ -275,6 +281,7 @@ npm run client:dev
 ```
 
 Open `http://localhost:5173` for frontend development. Vite forwards API calls to `http://localhost:9000`; run the backend separately with `npm start` and configure its database and secrets in `.env`.
+Open `http://localhost:5173/testing.html` for the API console.
 
 Create the production frontend bundle with:
 
@@ -282,7 +289,7 @@ Create the production frontend bundle with:
 npm run build
 ```
 
-`npm run build` installs the client dependencies and writes the bundle to `client/dist`. Express serves it after registering the API routes and falls back to the SPA entry point for frontend routes. The separate `/testing` API console remains owner-key gated.
+`npm run build` installs the client dependencies and writes the frontend bundle to `client/dist`. The backend does not serve this bundle; host the client separately and route API requests through a same-origin reverse proxy to the backend. The API console lives at `/testing.html` within the client; its protected SQL endpoints still require the owner key.
 
 ---
 
@@ -290,11 +297,10 @@ npm run build
 
 Deployed on **Render.com**:
 
-- Web service auto-deploys on push to `main`
+- API web service auto-deploys on push to `main` (`npm install`, `npm start`)
+- Static client site publishes `client/dist` (`npm install && npm run build`)
 - Managed PostgreSQL instance, connected via environment variables
-- Build command: `npm install && npm run build`
-- Start command: `npm start`
-- Express serves `client/dist` and falls back to the SPA entry point for frontend routes
+- Configure the client host to route API requests to the backend through a same-origin reverse proxy so the owner-console cookie flow works.
 
 ---
 
@@ -304,13 +310,13 @@ Deployed on **Render.com**:
 - JWTs are verified on every protected request, and the associated user is re-checked against the database (so deleted users can't use a stale token)
 - Every mutating route enforces **resource-level** authorization (e.g. only a project's `owner` can delete it or change member roles), not just "is logged in"
 - Self-service and admin-driven email updates are handled by separate routes (`PATCH /users` vs `PATCH /users/:target_id`), so a regular user's request always goes through their own route rather than the admin-gated one
-- The `/testing` console and the `/database` raw SQL endpoint are both gated behind a constant-time comparison against a server-side secret key (`SECRET_KEY`), not a regular user JWT — a normal logged-in user cannot reach either, even with a valid token
+- The API console UI is a static client page; `POST /testing/access` checks `SECRET_KEY` in constant time, and protected SQL endpoints require the resulting owner cookie rather than a regular user JWT.
 - `POST /database` executes arbitrary SQL against the live database with no statement-type restrictions; it's intended purely as an owner-only debugging tool, not a feature exposed to end users
 - Owner-console access is exchanged for a short-lived HttpOnly cookie through `POST /testing/access`, preventing the secret from remaining in the page URL.
 - Account deletion is blocked while the account owns projects, belongs to projects, created tasks/comments, or is assigned to tasks, preventing cascades from deleting shared work. Private notes and profile data are removed with the account.
 - Audit-log actor references use `SET NULL` so audit history can survive account removal.
 - Login, signup, and owner-console key exchange endpoints are rate-limited. The owner-console cookie is marked `Secure` in production.
-- The API is same-origin in production and proxied through Vite locally; it does not enable cross-origin access by default.
+- Use a same-origin reverse proxy in production and the Vite proxy locally; the API does not enable cross-origin access by default.
 
 ---
 

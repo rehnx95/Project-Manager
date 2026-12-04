@@ -1,22 +1,34 @@
 const express = require("express");
 const router = express.Router();
-const userControllers = require("../controllers/userControllers");
-const taskControllers = require("../controllers/taskControllers");
 
-const projectMemberControllers = require("../controllers/projectMemberControllers");
-const projectControllers = require("../controllers/projectControllers");
+const userControllers = require("../controllers/userControllers");
 const commentControllers = require("../controllers/commentControllers");
+const dashboardControllers = require("../controllers/dashboardControllers");
 const authenticateToken = require("../middleware/authenticateToken");
 const authenticateRole = require("../middleware/authenticateRole");
-
-const asyncHandler = require("../utils/asyncHandler");
 const { authRateLimit } = require("../middleware/rateLimits");
-const dashboardControllers = require("../controllers/dashboardControllers");
+const asyncHandler = require("../utils/asyncHandler");
 
-router.post("/users/signup", authRateLimit, asyncHandler(userControllers.signup));
-router.post("/users/login", authRateLimit, asyncHandler(userControllers.login));
-router.post("/users/logout", authenticateToken, asyncHandler(userControllers.logout));
-router.get("/dashboard/summary", authenticateToken, asyncHandler(dashboardControllers.getDashboardSummary));
+router.post(
+  "/users/signup",
+  authRateLimit,
+  asyncHandler(userControllers.signup),
+);
+router.post(
+  "/users/login",
+  authRateLimit,
+  asyncHandler(userControllers.login),
+);
+router.post(
+  "/users/logout",
+  authenticateToken,
+  asyncHandler(userControllers.logout),
+);
+router.get(
+  "/dashboard/summary",
+  authenticateToken,
+  asyncHandler(dashboardControllers.getDashboardSummary),
+);
 
 router.post(
   "/users/profile",
@@ -32,18 +44,6 @@ router.get(
   "/users/profile",
   authenticateToken,
   asyncHandler(userControllers.getProfile),
-);
-
-router.get(
-  "/users/projects",
-  authenticateToken,
-  asyncHandler(projectControllers.getProjectsInvolvedIn),
-);
-
-router.get(
-  "/users/tasks",
-  authenticateToken,
-  asyncHandler(taskControllers.getTaskByUser),
 );
 
 router.get(

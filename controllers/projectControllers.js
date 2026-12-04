@@ -1,18 +1,11 @@
 const projectService = require("../services/projectService");
 const { z } = require("zod");
+const {
+  parsePathParam,
+  sendValidationError,
+} = require("../utils/controllerValidation");
 
 const uuid_schema = z.uuid();
-
-
-function parseUUIDParam(req, res, param_name) {
-  console.log(new Date().toLocaleTimeString("en-GB"), "[projectControllers] parseUUIDParam");
-  const result = uuid_schema.safeParse(req.params[param_name]);
-  if (!result.success) {
-    res.status(400).json({ success: false, error: `Invalid ${param_name}` });
-    return null;
-  }
-  return result.data;
-}
 
 const project_schema = z.object({
   name: z.string().min(3, "Project name must be at least 3 characters"),
@@ -45,10 +38,7 @@ function handleServiceError(res, error) {
 async function createProject(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectControllers] createProject");
   const result = project_schema.safeParse(req.body);
-  if (!result.success) {
-    const errors = result.error.issues.map((issue) => issue.message);
-    return res.status(400).json({ success: false, error: errors });
-  }
+  if (!result.success) return sendValidationError(res, result);
   const { name, description, status } = result.data;
   const outcome = await projectService.createProject(
     req.user.id,
@@ -61,13 +51,13 @@ async function createProject(req, res) {
   }
   return res.status(201).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
 async function getOneProject(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectControllers] getOneProject");
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
   const outcome = await projectService.getOneProject(req.user.id, project_id);
   if (outcome.success === false) {
@@ -75,7 +65,7 @@ async function getOneProject(req, res) {
   }
   res.status(200).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
@@ -87,7 +77,7 @@ async function getProjectsCreatedByUser(req, res) {
   }
   res.status(200).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
@@ -99,13 +89,13 @@ async function getProjectsInvolvedIn(req, res) {
   }
   res.status(200).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
 async function getTaskByProject(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectControllers] getTaskByProject");
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
 
   const outcome = await projectService.getTaskByProject(
@@ -117,12 +107,12 @@ async function getTaskByProject(req, res) {
   }
   res.status(200).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
 async function getProjectActivity(req, res) {
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
   const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
@@ -137,20 +127,17 @@ async function getProjectActivity(req, res) {
     limit,
   );
   if (outcome.success === false) return handleServiceError(res, outcome.error);
-  return res.status(200).json({ success: true, value: outcome.value || [] });
+  return res.status(200).json({ success: true, data: outcome.value });
 }
 
 async function updateProject(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectControllers] updateProject");
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
 
   const result = project_update_schema.safeParse(req.body);
 
-  if (!result.success) {
-    const errors = result.error.issues.map((issue) => issue.message);
-    return res.status(400).json({ success: false, error: errors });
-  }
+  if (!result.success) return sendValidationError(res, result);
   const { name, description, status } = result.data;
   const outcome = await projectService.updateProject(
     req.user.id,
@@ -164,13 +151,13 @@ async function updateProject(req, res) {
   }
   res.status(200).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
 async function deleteProject(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[projectControllers] deleteProject");
-  const project_id = parseUUIDParam(req, res, "project_id");
+  const project_id = parsePathParam(req, res, "project_id", uuid_schema);
   if (project_id === null) return;
 
   const outcome = await projectService.deleteProject(project_id, req.user.id);

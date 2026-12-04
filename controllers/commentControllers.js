@@ -1,21 +1,15 @@
 const commentService = require("../services/commentService");
 const { z } = require("zod");
+const {
+  parsePathParam,
+  sendValidationError,
+} = require("../utils/controllerValidation");
 
 const body_schema = z.object({
   new_body: z.string().min(1, "Comment  is required"),
 });
 
 const id_schema = z.coerce.number().int().positive();
-
-function parseIdParam(req, res, param_name) {
-  console.log(new Date().toLocaleTimeString("en-GB"), "[commentControllers] parseIdParam");
-  const result = id_schema.safeParse(req.params[param_name]);
-  if (!result.success) {
-    res.status(400).json({ success: false, error: `Invalid ${param_name}` });
-    return null;
-  }
-  return result.data;
-}
 
 function handleServiceError(res, error) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[commentControllers] handleServiceError");
@@ -47,15 +41,10 @@ function handleServiceError(res, error) {
 
 async function createComment(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[commentControllers] createComment");
-  const task_id = parseIdParam(req, res, "task_id");
+  const task_id = parsePathParam(req, res, "task_id", id_schema);
   if (task_id === null) return;
   const result = body_schema.safeParse(req.body);
-  if (!result.success) {
-    return res.status(400).json({
-      success: false,
-      error: result.error.issues[0].message,
-    });
-  }
+  if (!result.success) return sendValidationError(res, result);
   const { new_body } = result.data;
   const outcome = await commentService.createComment(
     task_id,
@@ -67,13 +56,13 @@ async function createComment(req, res) {
   }
   res.status(201).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
 async function getCommentByTask(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[commentControllers] getCommentByTask");
-  const task_id = parseIdParam(req, res, "task_id");
+  const task_id = parsePathParam(req, res, "task_id", id_schema);
   if (task_id === null) return;
   const outcome = await commentService.getCommentByTask(task_id, req.user.id);
 
@@ -83,7 +72,7 @@ async function getCommentByTask(req, res) {
 
   res.status(200).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
@@ -95,13 +84,13 @@ async function getCommentByUser(req, res) {
   }
   res.status(200).json({
     success: true,
-    value: outcome.value,
+    data: outcome.value,
   });
 }
 
 async function deleteCommentById(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[commentControllers] deleteCommentById");
-  const comment_id = parseIdParam(req, res, "comment_id");
+  const comment_id = parsePathParam(req, res, "comment_id", id_schema);
   if (comment_id === null) return;
   const outcome = await commentService.deleteCommentById(
     comment_id,
@@ -115,7 +104,7 @@ async function deleteCommentById(req, res) {
 
 async function deleteAllCommentFromTask(req, res) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[commentControllers] deleteAllCommentFromTask");
-  const task_id = parseIdParam(req, res, "task_id");
+  const task_id = parsePathParam(req, res, "task_id", id_schema);
   if (task_id === null) return;
   const outcome = await commentService.deleteAllCommentFromTask(
     task_id,

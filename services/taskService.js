@@ -1,7 +1,7 @@
 const tasksDatabase = require("../repository/tasksDatabase");
 const projectsDatabase = require("../repository/projectsDatabase");
 const projectMembersDatabase = require("../repository/projectMembersDatabase");
-const { canEditTask } = require("../utils/permissions");
+const { canEditTask, isProjectOwner } = require("../utils/permissions");
 
 async function completeTask(user_id, id) {
   console.log(new Date().toLocaleTimeString("en-GB"), "[taskService] completeTask");
@@ -60,13 +60,14 @@ async function getTaskByUser(user_id, page = 1, limit = 10, filters = {}) {
   return {
     success: true,
     value: result.rows.map(({ member_role, is_assignee, ...task }) => {
-      const canEdit = task.user_id === user_id || member_role === "owner" || is_assignee;
+      const membership = { role: member_role };
+      const canEdit = canEditTask(user_id, task, membership, is_assignee);
       return {
         ...task,
         permissions: {
           can_edit: canEdit,
           can_complete: canEdit,
-          can_delete: member_role === "owner",
+          can_delete: isProjectOwner(membership),
         },
       };
     }),
@@ -87,14 +88,15 @@ async function getOneTask(user_id, id) {
     return { success: false, error: "Forbidden Not Member Of That Project" };
   }
   const isAssignee = await tasksDatabase.isTaskAssignee(id, user_id);
+  const canEdit = canEditTask(user_id, task, membership, isAssignee);
   return {
     success: true,
     value: {
       ...task,
       permissions: {
-        can_edit: task.user_id === user_id || membership.role === "owner" || isAssignee,
-        can_complete: task.user_id === user_id || membership.role === "owner" || isAssignee,
-        can_delete: membership.role === "owner",
+        can_edit: canEdit,
+        can_complete: canEdit,
+        can_delete: isProjectOwner(membership),
       },
     },
   };
@@ -125,7 +127,7 @@ async function assignTask(requesting_user_id, task_id, target_user_id) {
   if (!task) return { success: false, error: "Task Not Exist" };
   const owner = await projectMembersDatabase.getMembership(task.project_id, requesting_user_id);
   const target = await projectMembersDatabase.getMembership(task.project_id, target_user_id);
-  if (!owner || owner.role !== "owner") {
+  if (!isProjectOwner(owner)) {
     return { success: false, error: "Forbidden Only Owner Can Assign Task" };
   }
   if (!target) return { success: false, error: "User Not Member Of That Project" };
@@ -148,7 +150,7 @@ async function unassignTask(requesting_user_id, task_id, target_user_id) {
   const task = await tasksDatabase.getOneTask(task_id);
   if (!task) return { success: false, error: "Task Not Exist" };
   const owner = await projectMembersDatabase.getMembership(task.project_id, requesting_user_id);
-  if (!owner || owner.role !== "owner") {
+  if (!isProjectOwner(owner)) {
     return { success: false, error: "Forbidden Only Owner Can Assign Task" };
   }
   const result = await tasksDatabase.unassignTaskWithAudit(
@@ -178,7 +180,7 @@ async function deleteTask(user_id, id) {
     task.project_id,
     user_id,
   );
-  if (!membership || membership.role !== "owner") {
+  if (!isProjectOwner(membership)) {
     return { success: false, error: "Forbidden Only Owner Can Delete Task" };
   }
 

@@ -30,7 +30,17 @@ async function addTagToTask(task_id, tag_id) {
      RETURNING *`,
     [task_id, tag_id],
   );
-  return result.rows[0];
+  if (result.rows[0]) {
+    return { value: result.rows[0], created: true };
+  }
+  const existing = await pool.query(
+    "SELECT * FROM tasks_tags WHERE task_id=$1 AND tags_id=$2",
+    [task_id, tag_id],
+  );
+  if (!existing.rows[0]) {
+    throw new Error("Task tag was not found after duplicate insert");
+  }
+  return { value: existing.rows[0], created: false };
 }
 
 async function getTaskTags(task_id) {

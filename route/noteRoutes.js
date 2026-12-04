@@ -8,7 +8,7 @@ const asyncHandler = require("../utils/asyncHandler");
 router.post(
   "/users/notes",
   authenticateToken,
-  asyncHandler(noteControllers.createNotes),
+  asyncHandler(noteControllers.createNote),
 );
 
 router.get(
