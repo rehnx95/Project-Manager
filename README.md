@@ -22,18 +22,9 @@ Depot is a project and task management app with a React client, an Express API, 
    npm install
    ```
 
-2. Create a `.env` file in the project root:
+2. If you don't already have a `.env` file, copy `.env.example` to `.env` in the project root (PowerShell: `Copy-Item .env.example .env`). If `.env` already exists, keep it and update its settings as needed; don't overwrite your credentials.
 
-   ```env
-   DB_USER=your_db_user
-   DB_PASSWORD=your_db_password
-   DB_HOST=localhost
-   DB_PORT=5432
-   DB_NAME=project_manager
-   JWT_SECRET=your_long_random_secret
-   ```
-
-   For local PostgreSQL, leave `POSTGRES_URL` and `DATABASE_URL` unset; either URL takes precedence over the individual `DB_*` settings. To use Supabase from your local backend instead, set `POSTGRES_URL` to its connection string.
+   Choose one database in `.env.example`: leave `POSTGRES_URL` empty to use local PostgreSQL, or paste your Supabase Transaction Pooler URL into it to use Supabase. The URL takes precedence over the `DB_*` values. For Vercel, include the documented `workaround=supabase-pooler.vercel` query parameter.
 
    Optional settings:
 
@@ -162,8 +153,12 @@ For Supabase on Vercel:
 
 1. Create a Supabase project. For a fresh database, run `mydb_p1qi.sql` in the Supabase SQL Editor. If you need existing Render data, migrate the data as well as the schema.
 2. In Supabase's **Connect** dialog, copy the **Transaction pooler** connection string for serverless deployments. Add `workaround=supabase-pooler.vercel` as a query parameter (`?workaround=...`, or `&workaround=...` if the URL already has query parameters).
-3. Set that full URL as `POSTGRES_URL` in the Vercel project's environment settings, along with `JWT_SECRET`. Do not put the URL in `DB_HOST` or commit it; it contains the database password.
+3. In Vercel, open **Project Settings → Environment Variables** and add:
+   - `POSTGRES_URL`: the full Supabase Transaction Pooler connection string. Do not use the Supabase Project URL or publishable key, and do not put this value in `DB_HOST`.
+   - `JWT_SECRET`: a long, random secret used by the Express API to sign tokens.
 
-The backend accepts `POSTGRES_URL` (or `DATABASE_URL`) and configures TLS. Its connection pool is limited to one connection per Vercel instance. Existing `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, and `DB_NAME` settings remain supported for local development and other PostgreSQL hosts. Supabase Auth and frontend database keys are not used; the existing Express authentication remains in place.
+   Select the deployment environments you use (such as Production and Preview), save the variables, and redeploy. Do not prefix either variable with `VITE_` or commit their values.
+
+The backend accepts `POSTGRES_URL` (or `DATABASE_URL`) and configures TLS. Its connection pool is limited to one connection per Vercel instance. When using a full URL, separate `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, and `DB_NAME` settings are not needed; these remain supported for local development and other PostgreSQL hosts. The app does not use Supabase Auth or the publishable key; its existing Express authentication remains in place.
 
 The API console in `api-console/` remains a local development tool and is not deployed as a Vercel service. Raw SQL endpoints are disabled in production and on Vercel.
