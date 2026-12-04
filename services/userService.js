@@ -199,7 +199,7 @@ async function updateProfile(user_id, new_name, new_bio, new_username) {
     "[userService] updateProfile",
   );
   const existing = await usersDatabase.getUserByUsername(new_username);
-  if (existing) {
+  if (existing && existing.id !== user_id) {
     return { success: false, error: "Username is not available" };
   }
   const updated_profile = await usersDatabase.updateProfile(
@@ -213,13 +213,13 @@ async function updateProfile(user_id, new_name, new_bio, new_username) {
   return { success: true, value: updated_profile };
 }
 
-async function getProfile(username) {
+async function getProfile(user_id) {
   console.log(
     new Date().toLocaleTimeString("en-GB"),
     "[userService] getProfile",
   );
 
-  const profile = await usersDatabase.getProfile(username);
+  const profile = await usersDatabase.getProfileByUserId(user_id);
   if (!profile) return { success: false, error: "Profile Not Exist" };
   return { success: true, value: profile };
 }

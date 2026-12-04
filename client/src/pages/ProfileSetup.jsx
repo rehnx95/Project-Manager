@@ -1,18 +1,21 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { usersApi } from "../api/client.js";
-import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../components/ToastProvider.jsx";
 import Button from "../components/Button.jsx";
 import FormField from "../components/FormField.jsx";
 import { clearPendingProfile } from "../utils/pendingProfile.js";
+import { validUsername } from "../utils/validation.js";
 
 export default function ProfileSetup({ pendingProfile }) {
-  const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const notify = useToast();
-  const [form, setForm] = useState({ name: pendingProfile.name || "", bio: pendingProfile.bio || "" });
+  const [form, setForm] = useState({
+    name: pendingProfile.name || "",
+    bio: pendingProfile.bio || "",
+    username: pendingProfile.username || "",
+  });
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,17 +25,19 @@ export default function ProfileSetup({ pendingProfile }) {
     const errors = {};
     if (!form.name.trim()) errors.name = "Name is required.";
     if (!form.bio.trim()) errors.bio = "Bio is required.";
+    if (!validUsername(form.username)) {
+      errors.username = "Use 3–30 letters, numbers, underscores, or hyphens.";
+    }
     setFieldErrors(errors);
     setError("");
     if (Object.keys(errors).length) return;
 
     setBusy(true);
     try {
-      const userSuffix = String(user.id || "").replace(/[^a-z0-9]/gi, "").slice(-12).toLowerCase();
       await usersApi.createProfile({
         name: form.name.trim(),
         bio: form.bio.trim(),
-        username: `member-${userSuffix}`,
+        username: form.username.trim(),
       });
       clearPendingProfile();
       notify("Profile created.");
@@ -53,6 +58,7 @@ export default function ProfileSetup({ pendingProfile }) {
     <p className="muted">Add your name and a short bio so your team knows who’s who.</p>
     <form className="form-grid" onSubmit={submit} noValidate>
       <FormField id="setup-name" label="Name" value={form.name} error={fieldErrors.name} onChange={(event) => { setForm((current) => ({ ...current, name: event.target.value })); setFieldErrors((current) => ({ ...current, name: "" })); }} required />
+      <FormField id="setup-username" label="Username" autoComplete="username" maxLength={30} value={form.username} error={fieldErrors.username} onChange={(event) => { setForm((current) => ({ ...current, username: event.target.value })); setFieldErrors((current) => ({ ...current, username: "" })); }} required />
       <FormField id="setup-bio" label="Bio" error={fieldErrors.bio}><textarea id="setup-bio" value={form.bio} onChange={(event) => { setForm((current) => ({ ...current, bio: event.target.value })); setFieldErrors((current) => ({ ...current, bio: "" })); }} required /></FormField>
       {error && <div className="inline-error" role="alert">{error}</div>}
       <div className="form-row"><Button type="submit" variant="primary" disabled={busy}>{busy ? "Creating profile…" : "Continue to Depot"}</Button></div>

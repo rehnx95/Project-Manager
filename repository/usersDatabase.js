@@ -25,6 +25,23 @@ async function createUsers(new_user) {
   return result.rows[0];
 }
 
+async function createProfile(new_profile) {
+  console.log(
+    new Date().toLocaleTimeString("en-GB"),
+    "[usersDatabase] createProfile",
+  );
+  const result = await pool.query(
+    "INSERT INTO profiles (user_id,name,bio,username) VALUES ($1,$2,$3,$4) RETURNING *",
+    [
+      new_profile.user_id,
+      new_profile.new_name,
+      new_profile.new_bio,
+      new_profile.new_username,
+    ],
+  );
+  return result.rows[0];
+}
+
 async function findByEmail(email) {
   console.log(
     new Date().toLocaleTimeString("en-GB"),
@@ -89,10 +106,13 @@ async function getUserById(id) {
 async function getUserByUsername(username) {
   console.log(
     new Date().toLocaleTimeString("en-GB"),
-    "[usersDatabase] getUser",
+    "[usersDatabase] getUserByUsername",
   );
   const result = await pool.query(
-    "SELECT id,email,role FROM users WHERE username=$1",
+    `SELECT u.id, u.email, u.role, p.username
+     FROM profiles p
+     JOIN users u ON u.id = p.user_id
+     WHERE p.username=$1`,
     [username],
   );
   return result.rows[0];
@@ -105,23 +125,6 @@ async function getAllUsers() {
   );
   const result = await pool.query("SELECT id,email,role FROM users");
   return result.rows;
-}
-
-async function createProfile(new_profile) {
-  console.log(
-    new Date().toLocaleTimeString("en-GB"),
-    "[usersDatabase] createProfile",
-  );
-  const result = await pool.query(
-    "INSERT INTO profiles (user_id,name,bio,username) VALUES ($1,$2,$3) RETURNING *",
-    [
-      new_profile.user_id,
-      new_profile.new_name,
-      new_profile.new_bio,
-      new_profile.new_username,
-    ],
-  );
-  return result.rows[0];
 }
 
 async function updateProfile(
@@ -141,13 +144,13 @@ async function updateProfile(
   return result.rows[0];
 }
 
-async function getProfile(username) {
+async function getProfileByUserId(user_id) {
   console.log(
     new Date().toLocaleTimeString("en-GB"),
-    "[usersDatabase] getProfile",
+    "[usersDatabase] getProfileByUserId",
   );
-  const result = await pool.query("SELECT * FROM profiles WHERE username=$1", [
-    username,
+  const result = await pool.query("SELECT * FROM profiles WHERE user_id=$1", [
+    user_id,
   ]);
   return result.rows[0];
 }
@@ -162,6 +165,6 @@ module.exports = {
   updateEmail,
   createProfile,
   updateProfile,
-  getProfile,
+  getProfileByUserId,
   safeForLog,
 };

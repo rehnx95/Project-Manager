@@ -1,6 +1,5 @@
-const { z, success } = require("zod");
+const { z } = require("zod");
 const UserService = require("../services/userService");
-const { error } = require("node:console");
 
 const uuid_schema = z.uuid();
 
@@ -30,10 +29,16 @@ const update_user_schema = z.object({
   email: z.email("Please enter a valid email address").toLowerCase(),
 });
 
+const username_schema = z.string()
+  .trim()
+  .min(3, "Username must be at least 3 characters")
+  .max(30, "Username must be at most 30 characters")
+  .regex(/^[a-zA-Z0-9_-]+$/, "Username can contain only letters, numbers, underscores, and hyphens");
+
 const profile_schema = z.object({
   name: z.string().min(1, "Name is required"),
   bio: z.string().min(1, "Bio is required"),
-  username: z.string().min(1, "Username is required"),
+  username: username_schema,
 });
 
 function handleServiceError(res, error) {
@@ -187,7 +192,7 @@ async function getUserByUsername(req, res) {
     new Date().toLocaleTimeString("en-GB"),
     "[userControllers] getUserByUsername",
   );
-  const result = profile_schema.safeParse(req.body);
+  const result = z.object({ username: username_schema }).safeParse(req.body);
   if (!result.success) {
     const errors = result.error.issues.map((issue) => issue.message);
     return res.status(400).json({ success: false, error: errors });
@@ -273,12 +278,7 @@ async function getProfile(req, res) {
     new Date().toLocaleTimeString("en-GB"),
     "[userControllers] getProfile",
   );
-  const result = profile_schema.safeParse(req.body);
-  if (!result.success) {
-    const errors = result.error.issues.map((issue) => issue.message);
-    return res.status(400).json({ success: false, error: errors });
-  }
-  const outcome = await UserService.getProfile(result.data.username);
+  const outcome = await UserService.getProfile(req.user.id);
   if (outcome.success === false) {
     return handleServiceError(res, outcome.error);
   }

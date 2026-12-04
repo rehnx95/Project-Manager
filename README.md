@@ -145,7 +145,7 @@ users ──< notes
 ```
 
 - **users** — `id (uuid)`, `email`, `password`, `role (user|admin)`
-- **profiles** — 1:1 with users, `name`, `bio`
+- **profiles** — 1:1 with users, `name`, `username` (unique; 3–30 letters, numbers, underscores, or hyphens), and `bio`
 - **projects** — `status (active|archived|completed)`, owned by the user who created it (`projects.user_id`)
 - **project_members** — many-to-many join between users and projects, with `role (owner|member)`; includes the creator (auto-added as `owner`) plus anyone added later
 - **tasks** — belongs to a project and creator, with `priority (low|medium|high)`, optional `due_date`, and `completed`

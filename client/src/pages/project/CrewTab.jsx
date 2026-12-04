@@ -72,7 +72,7 @@ export default function CrewTab({ projectId, canManage }) {
     <LoadState loading={members.loading} error={members.error} empty={!members.data?.length} emptyTitle="No crew members" onRetry={members.refetch}>
       <div className="crew-list">{members.data?.map((member) => <div className="crew-item" key={member.user_id}>
         <Avatar name={member.name} email={member.email} size="large" />
-        <div className="crew-identity"><strong>{member.name || member.email}</strong><span>{member.email}</span></div>
+        <div className="crew-identity"><strong>{member.name || member.email}</strong>{member.username && <span>@{member.username}</span>}<span>{member.email}</span></div>
         {canManage ? <select aria-label={`Role for ${member.name || member.email}`} className="control role-select" value={member.role} onChange={(event) => changeRole(member, event.target.value)}><option value="member">Member</option><option value="owner">Owner</option></select> : <Pill kind="role" value={member.role} />}
         {canManage && <Button variant="danger" size="small" onClick={() => setSelected(member)}>Remove</Button>}
       </div>)}</div>
